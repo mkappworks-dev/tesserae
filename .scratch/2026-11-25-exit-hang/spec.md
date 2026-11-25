@@ -76,9 +76,17 @@ Bevy release fixes it.
 - A new Client shutdown plugin owns the workaround. No existing module owns
   window shutdown; the six places that write `AppExit` (capture, soak, the
   World list three times, launch) stay unchanged.
-- One system runs in `Last`, in Bevy's `OnAppExitSystems` set, which runs
-  after `AppExit` is written and before the app exits. When it sees
-  `AppExit`, it clones each window's `RawHandleWrapper` into a `static`.
+- One system runs in `Last`, in Bevy's `OnAppExitSystems` set and after
+  `ExitSystems`, so it runs after every `AppExit` writer, Bevy's own
+  included, and before the app exits. When it sees `AppExit`, it clones each
+  window's `RawHandleWrapper` into a `static`.
+- The fix relies on the window entity still existing when `AppExit` is
+  written. It holds today because the window plugin sets
+  `close_when_requested: false`, Tesserae never despawns its window, and
+  every writer runs in `PreUpdate` or `Update`. If a change ever lets Bevy
+  close the window first, its exit check writes `AppExit` with no window left
+  to keep, and the hang returns with no test failing. The code says so at the
+  `close_when_requested` setting.
 - A `static`, not a resource: a resource is dropped by the same ECS-world
   clear that races the render thread, and Rust never drops a `static`.
   A `static` also lets a test read what was kept, which `mem::forget`
@@ -101,14 +109,17 @@ Bevy release fixes it.
 - One headless test at the existing Client seam used by the save tests:
   `MinimalPlugins`, the window plugin, write a message, update, assert. It
   spawns a window entity whose `RawHandleWrapper` is built from a dummy
-  window handle. Without `AppExit` nothing is kept; after `AppExit` the
-  `static` holds the window. It tests behaviour through messages, not the
-  system's internals, and it cannot prove the deadlock is gone.
+  window handle. Without `AppExit` that handle is not kept; after `AppExit`
+  the `static` holds it. The `static` is shared by every test in the binary,
+  so the test looks for its own handle and never asserts the `static` is
+  empty. It tests behaviour through messages, not the system's internals,
+  and it cannot prove the deadlock is gone.
 - The deadlock itself is proven on the real game binary with a temporary,
   uncommitted patch: a render-world `ExtractSchedule` system ordered before
-  `extract_windows` sleeps about 200 ms once exit is seen, so the main thread
-  always reaches the ECS-world clear first. Without the fix every exit
-  hangs; with it none does.
+  `extract_windows` sleeps about 200 ms once it sees a `WindowClosing` (the
+  render world cannot see `AppExit`, but that message is extracted on exit),
+  so the main thread always reaches the ECS-world clear first. Without the
+  fix every exit hangs; with it none does.
 - Then 50 ordinary `teleport` runs, none of which may hit its kill timeout.
 
 ## Out of Scope
