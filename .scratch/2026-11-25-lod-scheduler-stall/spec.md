@@ -31,10 +31,88 @@ The LOD scheduler does not go idle. In eight `main` runs:
   about 6 ms of CPU each: the three workers are busy a tenth of the time. Fast
   runs finish 200 to 400 a second.
 
-Open questions, which the work answers first:
+Open questions:
 
-1. Why does level 1 get no Job during the first 21 s of some runs?
+1. Why does level 1 get no Job during the first 21 s of some runs? Likely, from
+   the code alone: the holes pass hands out every hole of levels 5 to 2,
+   coarsest first, before level 1 is reached, and those levels are due every
+   tick while level 1 is due about once a second.
 2. Why do level-1 Jobs spend most of their time off the CPU in those runs?
+   Likely: the three workers are busy with LOD meshes, fluids and Mod ticks
+   that the generate counters do not include. Lock contention looks unlikely.
+
+The capture that showed this is gone; both answers are unchecked until a new
+one is made.
+
+## Solution
+
+1. **Counters and a new capture.** The flow capture gains the LOD scheduler's
+   own numbers, and eight new `main` runs answer both open questions from data.
+2. **A coarse settled flag.** A signal, separate from `streaming_settled`, that
+   says every coarse LOD level is filled.
+3. **Level 1 is not starved by holes.** The holes pass keeps coarsest first but
+   takes only part of the limit.
+4. **No level takes the whole limit.** Every level with waiting Chunks gets
+   Jobs while another level has many queued.
+5. **Level-1 Jobs at the CPU's rate**, and **what a busy level 0 means for the
+   limit**: both decided from the new capture.
+6. **Verification** against `main`, interleaved.
+
+## User Stories
+
+1. As a Player who teleports, I want the far LOD levels to fill in about 25 s
+   every time, so that the horizon does not stay empty for a minute.
+2. As a Player, I want every coarse LOD level to fill at the same time as the
+   others, so that no ring stays empty while a nearer one finishes.
+3. As a Player opening a World, I want level 1 to fill during the opening, so
+   that the World is not left half drawn when I first move far.
+4. As a Player, I want the far horizon to show something right after a jump,
+   so that I never look into empty space.
+5. As a developer measuring a branch, I want one flag that says the coarse
+   levels are filled, so that I can time the fill without reading per-level
+   counts.
+6. As a developer measuring a branch, I want `streaming_settled` to keep its
+   meaning, so that earlier settle times stay comparable.
+7. As a developer, I want the capture to show which pass gave each Job and how
+   long Jobs took on the wall clock, so that a starved level is visible at once.
+8. As a developer, I want a test that fails when a level waits too many ticks,
+   so that a starved level cannot return unnoticed.
+
+## Decisions
+
+- The LOD scheduler is the Server's choice, each tick, of which coarse Chunks
+  get a Job (GLOSSARY).
+- Holes first, coarsest first, stays: right after a jump it puts something on
+  the far horizon soonest. Its share of the limit is capped so it ends.
+- No level waits without a Job while another takes the whole limit. Even fast
+  runs leave levels 2 to 4 without a Job for 8 s today; that is part of the bug.
+- `streaming_settled` keeps its level-0 meaning. The coarse levels get their
+  own flag, exported beside it.
+- New counters are `dev` and `profiling` only, like the existing flow columns.
+- Whether a level-0 mesh or light Job in flight drops the coarse limit from 128
+  to 16 is decided from the new capture, not now.
+- Captures go to `/tmp/lod-stall/`, review-only, never committed.
+
+## Testing
+
+- The highest seam is the LOD streaming system driven by the `lod` test
+  Harness, with a chosen budget and settings. Each starvation test counts
+  ticks, never wall-clock time, so host load cannot flake it.
+- Prior art: the Harness tests that settle the levels and count Jobs in flight.
+- A test fails on `main` for each open question before its fix lands.
+- The coarse settled flag gets a Harness test: false while any level waits,
+  true once all are filled.
+- The 27 s target is a `long.py` measurement only, interleaved against `main`,
+  per the benchmarking notes.
+
+## Out of Scope
+
+- Level 0's own streaming order and its budget.
+- The Quality curve and the Distance presets.
+- Making a level-1 Job cheaper by reusing held level-0 Chunks, unless the new
+  capture shows that is what binds.
+- A second task pool for coarse Jobs: ruled out by measurement in the budget's
+  notes.
 
 ## Reproduction
 
@@ -42,8 +120,6 @@ Open questions, which the work answers first:
 `TESSERAE_SCREENSHOT_FLY_S=62` so the run lasts about 61 s after the jump at
 about 21.7 s. Per-level times from the game's `shown_s` less the jump time,
 checked against `meshed` in `frames.flow.csv`. About half the runs are slow.
-Evidence, untracked: `/tmp/colour-teleport/` (`s2.log`, `s2-table.txt`,
-`s2/teleport-main-1/` shows the slow mode clearly; runner `long.py`).
 
 ## Acceptance
 
@@ -72,3 +148,5 @@ Evidence, untracked: `/tmp/colour-teleport/` (`s2.log`, `s2-table.txt`,
   wall-clock one. The 27 s target is a `long.py` measurement only.
 - Whether a level-0 mesh or light Job in flight should drop the coarse limit
   from 128 to 16 is decided after the new capture.
+
+2026-11-25: split into tickets 01 to 07 under `issues/`.

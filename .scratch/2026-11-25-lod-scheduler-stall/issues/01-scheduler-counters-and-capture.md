@@ -1,0 +1,38 @@
+# 01: LOD scheduler counters and a new capture
+
+Status: ready-for-agent
+
+Blocked by: none
+
+Spec: [LOD scheduler stalls after a teleport](../spec.md).
+
+## What to build
+
+The flow capture shows what the LOD scheduler did each tick, and eight new
+`main` runs answer both of the spec's open questions from data.
+
+New columns, `dev` and `profiling` only, like the existing ones:
+
+- Per tick: free slots in the limit when the scheduler starts, which levels
+  were due, whether level 0 had any Job in flight, and Jobs given per level by
+  the holes pass and by the priority pass.
+- Per level: wall time per generate Job beside its CPU time.
+- CPU summed over every worker stage (level 0, LOD generate and mesh, fluids),
+  so a busy pool is told from an idle one.
+
+Capture eight runs of the `teleport` fixture as the spec's Reproduction says,
+into `/tmp/lod-stall/`, under `screen`. Write the findings in Comments: for each
+open question, the cause the data shows, the runs and numbers that show it, and
+whether the spec's likely answer held.
+
+## Acceptance
+
+- [ ] The new columns are in `frames.flow.csv` and documented where the
+      existing columns are.
+- [ ] Eight `main` runs captured; slow and fast runs named.
+- [ ] Both open questions answered in Comments from the data, or a named
+      counter that is still missing.
+- [ ] Tickets 05 and 06 updated from the findings and moved out of
+      `needs-info`, or set to `wontfix` with the reason.
+
+## Comments
