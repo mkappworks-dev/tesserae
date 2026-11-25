@@ -58,3 +58,17 @@ Evidence, untracked: `/tmp/colour-teleport/` (`s2.log`, `s2-table.txt`,
       stay comparable.
 
 ## Comments
+
+2026-11-25, grilling, round 2:
+
+- The capture in `/tmp/colour-teleport/` is gone. First step: add `dev` and
+  `profiling` columns to `frames.flow.csv` (per tick: free slots, levels due,
+  Jobs given per level by the holes pass and by the priority pass; per level:
+  wall time per Job; CPU summed over every worker stage), then capture 8 new
+  `main` runs into `/tmp/lod-stall/`.
+- Coarsest holes first stays; the fix caps the holes pass's share of the limit
+  so it cannot starve level 1.
+- Each open question gets a tick-counting test in the `lod.rs` Harness, not a
+  wall-clock one. The 27 s target is a `long.py` measurement only.
+- Whether a level-0 mesh or light Job in flight should drop the coarse limit
+  from 128 to 16 is decided after the new capture.
