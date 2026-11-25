@@ -34,9 +34,10 @@ The LOD scheduler does not go idle. In eight `main` runs:
 Open questions:
 
 1. Why does level 1 get no Job during the first 21 s of some runs? Likely, from
-   the code alone: the holes pass hands out every hole of levels 5 to 2,
-   coarsest first, before level 1 is reached, and those levels are due every
-   tick while level 1 is due about once a second.
+   the code alone: every tick the holes pass hands out the holes of levels 5
+   to 2, coarsest first, and fills the whole limit before it reaches level 1.
+   A level left over when the limit runs out stays due, so level 1 is not
+   forgotten; it is just never reached.
 2. Why do level-1 Jobs spend most of their time off the CPU in those runs?
    Likely: the three workers are busy with LOD meshes, fluids and Mod ticks
    that the generate counters do not include. Lock contention looks unlikely.
@@ -107,12 +108,14 @@ one is made.
 
 ## Out of Scope
 
-- Level 0's own streaming order and its budget.
+- Level 0's own streaming order and its budget. The coarse limit's rule for
+  when level 0 counts as busy is in scope.
 - The Quality curve and the Distance presets.
 - Making a level-1 Job cheaper by reusing held level-0 Chunks, unless the new
   capture shows that is what binds.
-- A second task pool for coarse Jobs: ruled out by measurement in the budget's
-  notes.
+- A second task pool to add CPU for coarse Jobs: the budget's notes measured
+  that it does not help. A change to which work shares the workers stays open
+  if the new capture shows they are busy with other stages.
 
 ## Reproduction
 
@@ -123,13 +126,16 @@ checked against `meshed` in `frames.flow.csv`. About half the runs are slow.
 
 ## Acceptance
 
-- [ ] Both open questions answered, each with a test that reproduces it.
+- [ ] Both open questions answered: with a test that reproduces the cause
+      where it is in the Server's logic, otherwise with the capture that shows
+      it.
 - [ ] No LOD level with Chunks waiting goes without a Job while another level
       takes the whole limit.
 - [ ] Levels 2 to 4 shown within 27 s of the jump on 8 runs of 8, interleaved
       against `main` with `long.py`.
 - [ ] A flag, separate from `streaming_settled`, that is true only when no
-      coarse LOD level has Chunks waiting or Jobs in flight.
+      coarse LOD level has Chunks waiting to generate or mesh, or Jobs in
+      flight.
       `streaming_settled` keeps its level-0 meaning, so earlier settle times
       stay comparable.
 

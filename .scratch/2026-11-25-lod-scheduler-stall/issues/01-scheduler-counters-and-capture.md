@@ -27,8 +27,9 @@ whether the spec's likely answer held.
 
 ## Acceptance
 
-- [ ] The new columns are in `frames.flow.csv` and documented where the
-      existing columns are.
+- [ ] The new columns are in `frames.flow.csv` and documented in the
+      frame-profiling performance doc; the frame-profiling script and its
+      tests read them.
 - [ ] Eight `main` runs captured; slow and fast runs named.
 - [ ] Both open questions answered in Comments from the data, or a named
       counter that is still missing.

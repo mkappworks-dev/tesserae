@@ -4,6 +4,8 @@ Status: ready-for-agent
 
 Blocked by: 02, 03, 04, 05, 06
 
+05 and 06 may end as `wontfix`; that unblocks this ticket as `done` would.
+
 Spec: [LOD scheduler stalls after a teleport](../spec.md).
 
 ## What to build

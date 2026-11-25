@@ -21,7 +21,7 @@ different cause for open question 1, fix that one instead and record why here.
 - [ ] A Harness test, counting ticks with the busy limit, that fails on `main`:
       level 1 gets no Job for many ticks while coarser levels have holes.
 - [ ] The test passes; level 1 gets a Job within a stated number of ticks.
-- [ ] A test still shows that a hole at the coarsest level gets a Job before
-      level 1's Chunks after a jump.
+- [ ] A test still shows that in the first tick after a jump, the coarsest
+      level's holes get Jobs.
 
 ## Comments
