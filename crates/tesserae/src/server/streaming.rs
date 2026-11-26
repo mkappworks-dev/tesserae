@@ -1493,6 +1493,7 @@ pub mod stats {
         pub lod_ticks: LodTicks,
         /// No coarse level has a Chunk waiting to generate or mesh, or a job
         /// in flight. Level 0's is `settled`.
+        #[cfg_attr(not(feature = "profiling"), allow(dead_code, reason = "profiler only"))]
         pub coarse_settled: bool,
         /// Level-0 mesh jobs and worker CPU ms that a walk from the Eye
         /// reached, then those it did not, since the World opened. `None`
