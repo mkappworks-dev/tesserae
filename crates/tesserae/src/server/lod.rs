@@ -2126,6 +2126,38 @@ fn drawn_by_level_zero(meshes: &MeshState, covering: ChunkCoord) -> bool {
     covering.children().all(|c| meshes.is_delivered(c))
 }
 
+/// No coarse level around `eye` has a Chunk of its load extent not held, a Chunk of its mesh
+/// shell whose mesh is out of date, or a job in flight. A level-1 Chunk held back while level 0
+/// draws all eight children is not waiting (ADR-0019): it may stay held back for as long as
+/// level 0 draws there.
+#[cfg(any(test, feature = "dev", feature = "profiling"))]
+pub(in crate::server) fn coarse_settled(
+    store: &LodStore,
+    state: &LodState,
+    jobs: &LodJobs,
+    world: &WorldSettings,
+    settings: &StreamingSettings,
+    eye: Vec3,
+) -> bool {
+    if jobs.generate.in_flight() + jobs.mesh.in_flight() > 0 {
+        return false;
+    }
+    (1..level_count(settings)).all(|level| {
+        let rings = LevelRings::new(*settings, world.cell_size(), level);
+        let anchor = world.chunk_at_level(eye, level);
+        let held = rings
+            .load
+            .offsets()
+            .into_iter()
+            .all(|d| store.contains(level, offset(anchor, d)));
+        held && state.levels.get(level as usize - 1).is_none_or(|l| {
+            !l.dirty
+                .iter()
+                .any(|&c| !l.deferred.contains(&c) && rings.mesh.contains(delta(anchor, c)))
+        })
+    })
+}
+
 /// A level-1 Chunk whose eight children level 0 draws is wholly discarded by the Client
 /// (ADR-0019), so a change under it waits in `deferred` until level 0 stops drawing one of them,
 /// and then marks it once. Meanwhile its mesh is unloaded and none lands: the Client keeps a
@@ -3005,6 +3037,28 @@ mod tests {
 
         fn delivered_at(&self, level: u32) -> HashSet<ChunkCoord> {
             self.lod_state().delivered(level)
+        }
+
+        fn coarse_settled(&self) -> bool {
+            let world = self.app.world();
+            let eye = world.get::<Player>(self.anchor).unwrap().eye();
+            coarse_settled(
+                self.lod_store(),
+                self.lod_state(),
+                self.lod_jobs(),
+                world.resource::<WorldSettings>(),
+                world.resource::<StreamingSettings>(),
+                eye,
+            )
+        }
+
+        fn mark_dirty(&mut self, level: u32, coord: ChunkCoord, held_back: bool) {
+            let mut state = self.app.world_mut().resource_mut::<LodState>();
+            let level = state.level_mut(level);
+            level.dirty.insert(coord, LodCause::Edit);
+            if held_back {
+                level.deferred.insert(coord, LodCause::Edit);
+            }
         }
 
         fn edit(&mut self, at: [i32; 3], voxel: Voxel) {
@@ -5954,5 +6008,33 @@ mod persistence_tests {
                 "fixture must contain ground at level {level}"
             );
         }
+    }
+
+    #[test]
+    fn the_coarse_levels_settle_once_every_level_is_held_and_meshed() {
+        let mut h = harness();
+        assert!(!h.coarse_settled(), "nothing is held before the first tick");
+        h.lod_tick();
+        assert!(
+            !h.coarse_settled(),
+            "jobs are in flight after the first tick"
+        );
+        h.lod_settle();
+        assert!(h.coarse_settled());
+        let coord = *h.mesh_shell(2).iter().next().expect("a shell");
+        h.mark_dirty(2, coord, false);
+        assert!(
+            !h.coarse_settled(),
+            "a mesh out of date in the shell is waiting"
+        );
+    }
+
+    #[test]
+    fn a_level_one_chunk_held_back_under_level_zero_leaves_the_coarse_levels_settled() {
+        let mut h = harness();
+        h.lod_settle();
+        let coord = *h.mesh_shell(1).iter().next().expect("a shell");
+        h.mark_dirty(1, coord, true);
+        assert!(h.coarse_settled());
     }
 }

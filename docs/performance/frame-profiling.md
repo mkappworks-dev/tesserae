@@ -281,6 +281,10 @@ each one `streaming.json`'s `moves` reports:
   after an unsettled one, since stats published before a jump still read
   settled. `blank_s` is the time before that first frame with no frame at all:
   the save, teardown and load of a reopen, zero for a jump.
+- `coarse_settle_s`: the same for `streaming_coarse_settled`, which is true once
+  no coarse level has a Chunk waiting to generate or mesh, or a job in flight; a
+  level-1 Chunk held back while level 0 draws all eight of its children does not
+  count. Absent for a capture made before the column existed.
 - `worker_cpu_ms` per level and stage, `fluid_cpu_ms` and
   `coarse_generate_share` (levels 1 and up's generation over all of it) from the
   move until settled. `streaming_settled` is level 0's, and level 0 has the

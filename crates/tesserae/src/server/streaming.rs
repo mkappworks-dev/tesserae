@@ -1491,6 +1491,9 @@ pub mod stats {
         /// The LOD scheduler's ticks since the World opened.
         #[cfg_attr(not(feature = "profiling"), allow(dead_code, reason = "profiler only"))]
         pub lod_ticks: LodTicks,
+        /// No coarse level has a Chunk waiting to generate or mesh, or a job
+        /// in flight. Level 0's is `settled`.
+        pub coarse_settled: bool,
         /// Level-0 mesh jobs and worker CPU ms that a walk from the Eye
         /// reached, then those it did not, since the World opened. `None`
         /// unless `TESSERAE_PROFILE_VISIBILITY` is set.
@@ -1760,6 +1763,9 @@ pub mod stats {
             levels,
             fluid_run: fluids.map_or((0, 0.0), |f| f.jobs_run()),
             lod_ticks: lod_state.ticks(),
+            coarse_settled: eye.is_some_and(|eye| {
+                lod::coarse_settled(&lod_store, &lod_state, &lod_jobs, &world, &settings, eye)
+            }),
             mesh_reach: meshes.reach.on.then(|| meshes.reach.totals()),
             entered,
         };

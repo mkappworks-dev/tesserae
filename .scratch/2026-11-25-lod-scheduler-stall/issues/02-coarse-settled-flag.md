@@ -26,3 +26,8 @@ then time the coarse fill without reading per-level counts.
 - [ ] The flag is in the frame capture; `streaming_settled` is unchanged.
 
 ## Comments
+
+2026-11-26: `streaming_coarse_settled` in `frames.csv`, after
+`streaming_settled`; `profile-frames` reports `coarse_settle_s` per move beside
+`settle_s`. Two Harness tests written, not yet run: tests, clippy and cargo-ci
+run once every ticket is written, by the user's choice.

@@ -83,6 +83,7 @@ struct Row {
     fixture: ProfileFixtureStatus,
     shown: bool,
     settled: bool,
+    coarse_settled: bool,
     focused: bool,
     holes: Holes,
     visible: Visible,
@@ -392,6 +393,7 @@ fn end(
         fixture: *fixture,
         shown: streaming.shown,
         settled: streaming.settled,
+        coarse_settled: streaming.coarse_settled,
         focused: windows.iter().any(|w| w.focused),
         holes: drawn.holes.as_deref().copied().unwrap_or_default(),
         visible: *drawn.visible,
@@ -423,7 +425,7 @@ fn save(
     );
     writeln!(
         out,
-        "frame_id,start_s,end_s,phase,frame_ms,main_wall_ms,main_cpu_ms,server_wall_ms,longest_tick_ms,upload_wall_ms,uploads,sort_wall_ms,sorts,streaming_shown,streaming_settled,simulation_step,simulation_idle,simulation_running,awaiting,suspended,timers,landed,deferred,focused,fixture_ready,fixture_ignitions,fixture_fire_burning,fixture_moves,save_snapshots,save_snapshot_ms,save_worker_ms,save_chunks,rule_holes,fill_holes{}",
+        "frame_id,start_s,end_s,phase,frame_ms,main_wall_ms,main_cpu_ms,server_wall_ms,longest_tick_ms,upload_wall_ms,uploads,sort_wall_ms,sorts,streaming_shown,streaming_settled,streaming_coarse_settled,simulation_step,simulation_idle,simulation_running,awaiting,suspended,timers,landed,deferred,focused,fixture_ready,fixture_ignitions,fixture_fire_burning,fixture_moves,save_snapshots,save_snapshot_ms,save_worker_ms,save_chunks,rule_holes,fill_holes{}",
         (0..LEVELS)
             .map(|l| format!(",rule_holes_l{l},fill_holes_l{l}"))
             .chain(std::iter::once(",chunk_entities".to_string()))
@@ -441,7 +443,7 @@ fn save(
         let phase = phase(r.start_s);
         write!(
             out,
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
             r.id,
             r.start_s,
             r.start_s + r.interval_s,
@@ -457,6 +459,7 @@ fn save(
             r.cost.sorts,
             r.shown,
             r.settled,
+            r.coarse_settled,
             r.sim.step,
             r.sim.idle,
             r.sim.running,
@@ -782,6 +785,7 @@ mod tests {
                 fixture: ProfileFixtureStatus::default(),
                 shown: false,
                 settled: false,
+                coarse_settled: false,
                 focused: false,
                 holes: Holes::default(),
                 visible: Visible::default(),
@@ -816,6 +820,7 @@ mod tests {
             fixture: ProfileFixtureStatus::default(),
             shown: false,
             settled: false,
+            coarse_settled: false,
             focused: false,
             holes: Holes::default(),
             visible: Visible::default(),
