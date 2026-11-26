@@ -1880,10 +1880,7 @@ pub(in crate::server) fn stream_lod(
     (mut orders, time, level_zero): (ResMut<LodOrders>, Option<Res<Time>>, Res<super::jobs::Jobs>),
 ) {
     #[cfg(any(feature = "dev", feature = "profiling"))]
-    {
-        state.ticks.ticks += 1;
-        state.ticks.busy += u64::from(level_zero.in_flight() > 0);
-    }
+    let busy = level_zero.in_flight() > 0;
     let budget = budget.for_tick(level_zero.in_flight());
     // Never more than the generators, which the doubling to the ceiling, the most a curve has, sized.
     let levels = level_count(&settings).min(generators.levels());
@@ -1896,6 +1893,11 @@ pub(in crate::server) fn stream_lod(
     let Ok(player) = player.single() else {
         return;
     };
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    {
+        state.ticks.ticks += 1;
+        state.ticks.busy += u64::from(busy);
+    }
     let changed = meshes.take_cover_changes();
 
     jobs.generate.reset_counts();
@@ -2180,23 +2182,30 @@ fn drawn_by_level_zero(meshes: &MeshState, covering: ChunkCoord) -> bool {
     covering.children().all(|c| meshes.is_delivered(c))
 }
 
-/// No coarse level around `eye` has a Chunk of its load extent not held, a Chunk of its mesh
-/// shell whose mesh is out of date, or a job in flight. A level-1 Chunk held back while level 0
-/// draws all eight children is not waiting (ADR-0019): it may stay held back for as long as
-/// level 0 draws there.
+/// No coarse level around `eye`, of the first `levels`, has a Chunk of its load extent not held
+/// or waiting to regenerate, a Chunk it meshes whose mesh is out of date, or a job in flight. Two
+/// stay out of date without waiting: a Chunk of a covered hole that finer levels already cover,
+/// and a level-1 Chunk held back while level 0 draws all eight children (ADR-0019), which may
+/// stay held back for as long as level 0 draws there.
 #[cfg(any(test, feature = "dev", feature = "profiling"))]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "read once a tick by the stats; a bundle would be a type used once"
+)]
 pub(in crate::server) fn coarse_settled(
     store: &LodStore,
     state: &LodState,
     jobs: &LodJobs,
+    level_zero: &MeshState,
     world: &WorldSettings,
     settings: &StreamingSettings,
+    levels: u32,
     eye: Vec3,
 ) -> bool {
     if jobs.generate.in_flight() + jobs.mesh.in_flight() > 0 {
         return false;
     }
-    (1..level_count(settings)).all(|level| {
+    (1..level_count(settings).min(levels)).all(|level| {
         let rings = LevelRings::new(*settings, world.cell_size(), level);
         let anchor = world.chunk_at_level(eye, level);
         let held = rings
@@ -2204,10 +2213,24 @@ pub(in crate::server) fn coarse_settled(
             .offsets()
             .into_iter()
             .all(|d| store.contains(level, offset(anchor, d)));
+        let hole = hole_covered_at(level, &rings);
+        let meshed = Shell {
+            outer: rings.mesh.outer,
+            hole: rings.mesh.hole.filter(|_| hole.is_none()),
+        };
         held && state.levels.get(level as usize - 1).is_none_or(|l| {
-            !l.dirty
+            let regenerating = l
+                .stale
                 .iter()
-                .any(|&c| !l.deferred.contains(&c) && rings.mesh.contains(delta(anchor, c)))
+                .any(|&c| rings.load.contains(delta(anchor, c)));
+            let meshing = l.dirty.iter().any(|&c| {
+                let d = delta(anchor, c);
+                meshed.contains(d)
+                    && !l.deferred.contains(&c)
+                    && !(hole.is_some_and(|h| h.contains(d))
+                        && covered_by_finer(state, level_zero, (level, c)))
+            });
+            !regenerating && !meshing
         })
     })
 }
@@ -2544,12 +2567,9 @@ fn dispatch(
         }
     }
     // By priority a level's nearest Chunks can outrank every other level's for thousands of
-    // jobs, so each level that wants work first fills an even share of the limit, and only then
-    // does the rest go by priority alone.
-    let wanting = (0..plans.len())
-        .filter(|&i| due.contains(&i) || flying[i] > 0)
-        .count();
-    let share = budget.in_flight.generate.div_ceil(wanting.max(1));
+    // jobs, so each due level first fills an even share of the limit, and only then does the
+    // rest go by priority alone. A level that is not due finished its last scan: it wants nothing.
+    let share = budget.in_flight.generate.div_ceil(due.len().max(1));
     let mut walk = Walk::new(plans.len());
     // Rounded down, so a single free slot goes by priority: the holes pass reaches level 1 last,
     // and taking every slot it would starve it while any coarser level has a hole.
@@ -2707,8 +2727,8 @@ fn dispatch(
     tally(plans, state, &due, &given, false);
 }
 
-/// Counts a tick for each level in `due`: due, and starved when the limit ran out before it
-/// was given a job. `given` is indexed like `plans`.
+/// Counts a tick for each level in `due`: due, and starved when the limit ran out and it got no
+/// job, whether or not it had work left. `given` is indexed like `plans`.
 #[cfg(any(feature = "dev", feature = "profiling"))]
 fn tally(plans: &[Plan], state: &mut LodState, due: &[usize], given: &[u64], ran_out: bool) {
     for &i in due {
@@ -3148,8 +3168,10 @@ mod tests {
                 self.lod_store(),
                 self.lod_state(),
                 self.lod_jobs(),
+                world.resource::<MeshState>(),
                 world.resource::<WorldSettings>(),
                 world.resource::<StreamingSettings>(),
+                world.resource::<LodGenerators>().levels(),
                 eye,
             )
         }

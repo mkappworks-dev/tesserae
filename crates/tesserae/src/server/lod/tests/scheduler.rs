@@ -129,3 +129,15 @@ fn a_level_alone_with_chunks_waiting_takes_the_whole_limit() {
     h.lod_tick();
     assert_eq!(h.generating()[1], 4, "alone, a level takes the whole limit");
 }
+
+#[test]
+fn a_held_chunk_waiting_to_regenerate_keeps_the_coarse_levels_unsettled() {
+    let mut h = harness();
+    h.lod_settle();
+    let coord = *h.load_set(2).iter().next().expect("a load extent");
+    h.app
+        .world_mut()
+        .resource_mut::<LodState>()
+        .invalidate(2, coord, LodCause::Edit);
+    assert!(!h.coarse_settled());
+}

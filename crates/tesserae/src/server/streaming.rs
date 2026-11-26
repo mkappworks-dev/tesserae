@@ -1441,8 +1441,8 @@ pub mod stats {
         /// Jobs given to a hole, coarsest level first, and by priority.
         pub holes: u64,
         pub ranked: u64,
-        /// Ticks the level was due, and those of them it got no job because
-        /// the limit ran out.
+        /// Ticks the level was due, and those of them the limit ran out and it
+        /// got no job, whether or not it had work left.
         pub due_ticks: u64,
         pub starved_ticks: u64,
     }
@@ -1583,6 +1583,7 @@ pub mod stats {
         lod_store: Res<lod::LodStore>,
         lod_state: Res<lod::LodState>,
         lod_jobs: Res<lod::LodJobs>,
+        lod_generators: Option<Res<lod::LodGenerators>>,
         fluids: Option<Res<crate::server::fluids::FluidSim>>,
         player: Query<&Player>,
         log: Option<ResMut<EntryLog>>,
@@ -1765,7 +1766,16 @@ pub mod stats {
             fluid_run: fluids.map_or((0, 0.0), |f| f.jobs_run()),
             lod_ticks: lod_state.ticks(),
             coarse_settled: eye.is_some_and(|eye| {
-                lod::coarse_settled(&lod_store, &lod_state, &lod_jobs, &world, &settings, eye)
+                lod::coarse_settled(
+                    &lod_store,
+                    &lod_state,
+                    &lod_jobs,
+                    &meshes,
+                    &world,
+                    &settings,
+                    lod_generators.as_ref().map_or(1, |g| g.levels()),
+                    eye,
+                )
             }),
             mesh_reach: meshes.reach.on.then(|| meshes.reach.totals()),
             entered,

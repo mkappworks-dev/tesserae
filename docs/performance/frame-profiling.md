@@ -387,13 +387,13 @@ itself about 3.7% of median.
   when a worker waits; they are empty at level 0. `given_holes` and
   `given_ranked` count the generate jobs the LOD scheduler gave the level in its
   holes pass, coarsest level first, and by priority; `due_ticks` the ticks the
-  level was due, and `starved_ticks` those of them it got no job because the
-  limit ran out first. `streaming.json` reports these four under `counts` too.
-  `lod_ticks`, `lod_busy_ticks` and `lod_free`, the same on every row, are the
-  LOD scheduler's ticks since the World opened, those of them that began with a
-  level-0 job in flight and so ran on the busy limit, and the generate slots
-  free as the last tick's dispatch began. Worker CPU across every stage is each
-  level's `*_cpu_ms` plus `fluid_cpu_ms`.
+  level was due, and `starved_ticks` those of them in which the limit ran out
+  and it got no job, whether or not it had work left. `streaming.json` reports
+  these four under `counts` too. `lod_ticks`, `lod_busy_ticks` and `lod_free`,
+  the same on every row, are the LOD scheduler's ticks since the World opened,
+  those of them that began with a level-0 job in flight and so ran on the busy
+  limit, and the generate slots free as the last tick's dispatch began. Worker
+  CPU across every stage is each level's `*_cpu_ms` plus `fluid_cpu_ms`.
 - `frames.gpu.csv`, under `--instruments gpu` only, has GPU timestamps per
   frame: `frame_start`, `frame_end`, and per camera order `view_start`,
   `prepass_end`, `main_start`, `opaque_end`, `main_end` and `view_end`, in
