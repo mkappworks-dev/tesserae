@@ -65,6 +65,7 @@ pub(crate) mod render_scale;
 mod save;
 mod scenery;
 mod settings;
+mod shutdown;
 #[cfg(feature = "profiling")]
 pub mod sight;
 pub(crate) mod sky;
@@ -167,6 +168,7 @@ pub fn plugin(app: &mut App) {
         map_cache::plugin,
         compass::plugin,
         time_of_day::plugin,
+        shutdown::plugin,
     ));
     app.add_plugins((minimap::plugin, map_window::plugin));
     app.add_plugins((structure::plugin, structure_menu::plugin));

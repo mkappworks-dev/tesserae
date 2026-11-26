@@ -74,8 +74,9 @@ Bevy release fixes it.
 ## Implementation Decisions
 
 - A new Client shutdown plugin owns the workaround. No existing module owns
-  window shutdown; the six places that write `AppExit` (capture, soak, the
-  World list three times, launch) stay unchanged.
+  window shutdown; the ten places that write `AppExit` (capture, soak, the
+  World list three times, launch, opening a World three times, the profiling
+  monitor) stay unchanged.
 - One system runs in `Last`, in Bevy's `OnAppExitSystems` set and after
   `ExitSystems`, so it runs after every `AppExit` writer, Bevy's own
   included, and before the app exits. When it sees `AppExit`, it clones each
