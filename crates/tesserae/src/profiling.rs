@@ -20,7 +20,7 @@ use crate::server::{
     streaming::{
         StreamingSettings,
         causes::{Cause, LodCause, SolveCause},
-        stats::{Entered, Flow, Stages, StreamingStats},
+        stats::{Entered, Flow, LodTicks, Stages, StreamingStats},
     },
 };
 use crate::world::WorldSettings;
@@ -68,6 +68,7 @@ struct FlowRow {
     meshed: usize,
     flow: Flow,
     fluid_run: (u64, f64),
+    lod_ticks: LodTicks,
 }
 
 struct Row {
@@ -306,6 +307,7 @@ fn sample_flow(mut profile: ResMut<Profile>, streaming: Res<StreamingStats>) {
             meshed: stats.meshed,
             flow: stats.flow,
             fluid_run: streaming.fluid_run,
+            lod_ticks: streaming.lod_ticks,
         });
     }
 }
@@ -612,7 +614,7 @@ fn save(
     for (stage, _) in columns.named() {
         write!(
             flow,
-            ",{stage}_waiting,{stage}_in_flight,{stage}_run,{stage}_cpu_ms"
+            ",{stage}_waiting,{stage}_in_flight,{stage}_run,{stage}_cpu_ms,{stage}_wall_ms"
         )?;
     }
     write!(flow, ",mesh_empty,fluid_run,fluid_cpu_ms")?;
@@ -623,7 +625,7 @@ fn save(
     }
     writeln!(
         flow,
-        ",children_generated,children_in_load,jobs_in_load,limit_reached"
+        ",children_generated,children_in_load,jobs_in_load,given_holes,given_ranked,due_ticks,starved_ticks,lod_ticks,lod_busy_ticks,lod_free,limit_reached"
     )?;
     let limited = profile.flow.len() + 32 > MAX_FLOW_ROWS;
     for r in &profile.flow {
@@ -633,9 +635,10 @@ fn save(
             r.frame_id, r.t_s, r.level, r.held, r.meshed
         )?;
         for (_, s) in r.flow.stages.named() {
+            let wall_ms = s.wall_ms.map(|ms| ms.to_string()).unwrap_or_default();
             write!(
                 flow,
-                ",{},{},{},{}",
+                ",{},{},{},{},{wall_ms}",
                 s.waiting, s.in_flight, s.run, s.cpu_ms
             )?;
         }
@@ -649,11 +652,20 @@ fn save(
                 write!(flow, ",{}", s.causes[i])?;
             }
         }
-        let c = r.flow.children;
+        let (c, g, t) = (r.flow.children, r.flow.scheduled, r.lod_ticks);
         writeln!(
             flow,
-            ",{},{},{},{limited}",
-            c.generated, c.in_load, c.jobs_in_load
+            ",{},{},{},{},{},{},{},{},{},{},{limited}",
+            c.generated,
+            c.in_load,
+            c.jobs_in_load,
+            g.holes,
+            g.ranked,
+            g.due_ticks,
+            g.starved_ticks,
+            t.ticks,
+            t.busy,
+            t.free
         )?;
     }
     flow.flush()?;

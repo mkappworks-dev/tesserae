@@ -494,6 +494,8 @@ struct Level {
     meshed: Counts<LodCause>,
     #[cfg(any(feature = "dev", feature = "profiling"))]
     sizes: HashMap<ChunkCoord, measure::MeshSize>,
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    scheduled: super::streaming::stats::Scheduled,
 }
 
 #[derive(Resource, Default)]
@@ -504,6 +506,8 @@ pub(in crate::server) struct LodState {
     offsets: Vec<(Shell, Arc<Vec<IVec3>>)>,
     #[cfg(any(feature = "dev", feature = "profiling"))]
     children: super::streaming::stats::Children,
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    ticks: super::streaming::stats::LodTicks,
 }
 
 impl Level {
@@ -579,6 +583,18 @@ impl LodState {
     #[cfg(any(feature = "dev", feature = "profiling"))]
     pub fn children(&self) -> super::streaming::stats::Children {
         self.children
+    }
+
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    pub fn scheduled(&self, level: u32) -> super::streaming::stats::Scheduled {
+        self.levels
+            .get(level as usize - 1)
+            .map_or_else(Default::default, |l| l.scheduled)
+    }
+
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    pub fn ticks(&self) -> super::streaming::stats::LodTicks {
+        self.ticks
     }
 
     pub(in crate::server) fn invalidate(&mut self, level: u32, coord: ChunkCoord, cause: LodCause) {
@@ -747,6 +763,13 @@ pub(in crate::server) mod measure {
             self.0[level as usize]
                 .each_ref()
                 .map(|spent| spent.cpu_nanos.load(Relaxed) as f64 / 1e6)
+        }
+
+        /// Wall time on the worker to generate, and to mesh, since the World opened.
+        pub fn wall_ms(&self, level: u32) -> [f64; 2] {
+            self.0[level as usize]
+                .each_ref()
+                .map(|spent| spent.nanos.load(Relaxed) as f64 / 1e6)
         }
 
         fn cost(&self, level: u32, stage: usize) -> JobCost {
@@ -1802,6 +1825,11 @@ pub(in crate::server) fn stream_lod(
     player: Query<&Player>,
     (mut orders, time, level_zero): (ResMut<LodOrders>, Option<Res<Time>>, Res<super::jobs::Jobs>),
 ) {
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    {
+        state.ticks.ticks += 1;
+        state.ticks.busy += u64::from(level_zero.in_flight() > 0);
+    }
     let budget = budget.for_tick(level_zero.in_flight());
     // Never more than the generators, which the doubling to the ceiling, the most a curve has, sized.
     let levels = level_count(&settings).min(generators.levels());
@@ -2400,7 +2428,20 @@ fn dispatch(
         .in_flight
         .generate
         .saturating_sub(jobs.generate.in_flight());
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    let mut given = vec![0u64; plans.len()];
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    {
+        state.ticks.free = free;
+    }
     if free == 0 {
+        #[cfg(any(feature = "dev", feature = "profiling"))]
+        {
+            let pending: Vec<usize> = (0..plans.len())
+                .filter(|&i| state.level_mut(plans[i].level).pending)
+                .collect();
+            tally(plans, state, &pending, &given, true);
+        }
         return;
     }
     // A level's scan is due after a landing, an anchor move or a new order.
@@ -2430,10 +2471,18 @@ fn dispatch(
             for &i in &due {
                 state.level_mut(plans[i].level).pending = true;
             }
+            #[cfg(any(feature = "dev", feature = "profiling"))]
+            tally(plans, state, &due, &given, true);
             return;
         }
         free -= 1;
         let level = state.level_mut(plan.level);
+        #[cfg(any(feature = "dev", feature = "profiling"))]
+        {
+            given[i] += 1;
+            level.scheduled.holes += u64::from(holes);
+            level.scheduled.ranked += u64::from(!holes);
+        }
         let cause = if held {
             level.stale.cause(&coord)
         } else {
@@ -2530,6 +2579,19 @@ fn dispatch(
                 }
             })
         });
+    }
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    tally(plans, state, &due, &given, false);
+}
+
+/// Counts a tick for each level in `due`: due, and starved when the limit ran out before it
+/// was given a job. `given` is indexed like `plans`.
+#[cfg(any(feature = "dev", feature = "profiling"))]
+fn tally(plans: &[Plan], state: &mut LodState, due: &[usize], given: &[u64], ran_out: bool) {
+    for &i in due {
+        let scheduled = &mut state.level_mut(plans[i].level).scheduled;
+        scheduled.due_ticks += 1;
+        scheduled.starved_ticks += u64::from(ran_out && given[i] == 0);
     }
 }
 

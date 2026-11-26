@@ -37,3 +37,9 @@ whether the spec's likely answer held.
       `needs-info`, or set to `wontfix` with the reason.
 
 ## Comments
+
+2026-11-26: the columns landed: `{stage}_wall_ms`, `given_holes`,
+`given_ranked`, `due_ticks`, `starved_ticks`, `lod_ticks`, `lod_busy_ticks`,
+`lod_free`. CPU over every stage was already there as each level's `*_cpu_ms`
+plus `fluid_cpu_ms`. Not built or tested yet, by the user's choice: tests,
+clippy and the capture run once every ticket is written.
