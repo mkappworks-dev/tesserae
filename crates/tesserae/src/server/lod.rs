@@ -1783,26 +1783,69 @@ fn walk<'a>(
     orders: &'a [Order],
     due: &'a [usize],
 ) -> impl Iterator<Item = (bool, usize, IVec3)> + 'a {
-    let holes = due
-        .iter()
-        .rev()
-        .flat_map(move |&i| orders[i].offsets().map(move |d| (true, i, d)));
-    let mut cursors = vec![0usize; orders.len()];
-    let rest = std::iter::from_fn(move || {
+    let mut walk = Walk::new(orders.len());
+    let mut holes = true;
+    std::iter::from_fn(move || {
+        if holes {
+            if let Some((i, d)) = walk.next_hole(orders, due) {
+                return Some((true, i, d));
+            }
+            holes = false;
+        }
+        walk.next_ranked(orders, due, |_| true)
+            .map(|(i, d)| (false, i, d))
+    })
+}
+
+/// [`walk`] a step at a time, so a caller can leave the holes early or pass over a level.
+struct Walk {
+    /// The due level being walked for holes, counted from the coarsest, and the offset next.
+    hole: (usize, usize),
+    /// Per plan, the next offset of its order to rank.
+    cursors: Vec<usize>,
+}
+
+impl Walk {
+    fn new(plans: usize) -> Self {
+        Walk {
+            hole: (0, 0),
+            cursors: vec![0; plans],
+        }
+    }
+
+    fn next_hole(&mut self, orders: &[Order], due: &[usize]) -> Option<(usize, IVec3)> {
+        loop {
+            let &i = due.iter().rev().nth(self.hole.0)?;
+            if let Some(&(_, d)) = orders[i].entries.get(self.hole.1) {
+                self.hole.1 += 1;
+                return Some((i, d));
+            }
+            self.hole = (self.hole.0 + 1, 0);
+        }
+    }
+
+    /// The best-ranked offset not yet walked of a due level `open` admits. A level `open`
+    /// turns away keeps its place for a later call.
+    fn next_ranked(
+        &mut self,
+        orders: &[Order],
+        due: &[usize],
+        open: impl Fn(usize) -> bool,
+    ) -> Option<(usize, IVec3)> {
+        let cursors = &self.cursors;
         let best = due
             .iter()
             .copied()
-            .filter(|&i| cursors[i] < orders[i].entries.len())
+            .filter(|&i| open(i) && cursors[i] < orders[i].entries.len())
             .min_by(|&a, &b| {
                 orders[a].entries[cursors[a]]
                     .0
                     .total_cmp(&orders[b].entries[cursors[b]].0)
             })?;
-        let d = orders[best].entries[cursors[best]].1;
-        cursors[best] += 1;
-        Some((false, best, d))
-    });
-    holes.chain(rest)
+        let d = orders[best].entries[self.cursors[best]].1;
+        self.cursors[best] += 1;
+        Some((best, d))
+    }
 }
 
 #[expect(
@@ -2483,7 +2526,25 @@ fn dispatch(
         .filter(|&i| std::mem::take(&mut state.level_mut(plans[i].level).pending))
         .collect();
     let mut below = None;
-    for (holes, i, d) in walk(orders, &due) {
+    let mut walk = Walk::new(plans.len());
+    // Rounded down, so a single free slot goes by priority: the holes pass reaches level 1 last,
+    // and taking every slot it would starve it while any coarser level has a hole.
+    let mut holes_left = free / 2;
+    loop {
+        let (holes, (i, d)) = if holes_left > 0 {
+            match walk.next_hole(orders, &due) {
+                Some(step) => (true, step),
+                None => {
+                    holes_left = 0;
+                    continue;
+                }
+            }
+        } else {
+            match walk.next_ranked(orders, &due, |_| true) {
+                Some(step) => (false, step),
+                None => break,
+            }
+        };
         let plan = &plans[i];
         let coord = offset(plan.anchor, d);
         let level = state.level_mut(plan.level);
@@ -2508,6 +2569,7 @@ fn dispatch(
             return;
         }
         free -= 1;
+        holes_left -= usize::from(holes);
         let level = state.level_mut(plan.level);
         #[cfg(any(feature = "dev", feature = "profiling"))]
         {
@@ -2879,6 +2941,17 @@ mod tests {
         }
     }
 
+    /// At most `generate` generate jobs in flight, busy or idle.
+    fn limited(generate: usize) -> LodBudget {
+        LodBudget {
+            in_flight: LodCounts {
+                generate,
+                ..unlimited().in_flight
+            },
+            ..unlimited()
+        }
+    }
+
     fn harness_with(settings: StreamingSettings, budget: LodBudget) -> Harness {
         let mut h = Harness::new(settings, UNLIMITED);
         h.app.insert_resource(budget);
@@ -3050,6 +3123,28 @@ mod tests {
                 world.resource::<StreamingSettings>(),
                 eye,
             )
+        }
+
+        /// Generate jobs in flight, indexed by level.
+        fn generating(&self) -> [usize; LEVELS as usize] {
+            let mut by_level = [0; LEVELS as usize];
+            for (level, _) in self.lod_jobs().generate.keys() {
+                by_level[level as usize] += 1;
+            }
+            by_level
+        }
+
+        /// Settles, then keeps every generate job from starting under `budget`, so one tick's
+        /// dispatch can be read off.
+        fn settled_then_held(&mut self, budget: LodBudget) {
+            self.lod_settle();
+            self.app.insert_resource(budget);
+            self.app
+                .world_mut()
+                .resource_mut::<LodJobs>()
+                .generate
+                .hold
+                .hold();
         }
 
         fn mark_dirty(&mut self, level: u32, coord: ChunkCoord, held_back: bool) {
@@ -6036,5 +6131,49 @@ mod persistence_tests {
         let coord = *h.mesh_shell(1).iter().next().expect("a shell");
         h.mark_dirty(1, coord, true);
         assert!(h.coarse_settled());
+    }
+
+    #[test]
+    fn level_one_gets_jobs_in_an_opening_tick_the_coarser_levels_holes_could_fill() {
+        let mut h = harness_with(lod_settings(), limited(8));
+        h.app
+            .world_mut()
+            .resource_mut::<LodJobs>()
+            .generate
+            .hold
+            .hold();
+        h.lod_tick();
+        let by_level = h.generating();
+        assert_eq!(by_level.iter().sum::<usize>(), 8, "{by_level:?}");
+        assert!(
+            by_level[1] > 0,
+            "level 1 got none of the limit: {by_level:?}"
+        );
+        assert!(
+            by_level[LEVELS as usize - 1] > 0,
+            "the coarsest level's holes still come first: {by_level:?}"
+        );
+    }
+
+    #[test]
+    fn the_first_tick_after_a_jump_gives_the_coarsest_levels_holes_jobs_and_level_one_some() {
+        let mut h = harness();
+        h.settled_then_held(limited(8));
+        let cell = h
+            .app
+            .world()
+            .resource::<WorldSettings>()
+            .cell_size_at(LEVELS - 1);
+        h.anchor_at(Vec3::new(20.0 * cell, 0.0, 0.0));
+        h.lod_tick();
+        let by_level = h.generating();
+        assert!(
+            by_level[LEVELS as usize - 1] > 0,
+            "the coarsest level's holes come first: {by_level:?}"
+        );
+        assert!(
+            by_level[1] > 0,
+            "level 1 got none of the limit: {by_level:?}"
+        );
     }
 }

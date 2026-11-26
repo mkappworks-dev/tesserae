@@ -25,3 +25,10 @@ different cause for open question 1, fix that one instead and record why here.
       level's holes get Jobs.
 
 ## Comments
+
+2026-11-26: written ahead of ticket 01's capture, by the user's choice to run
+everything at the end; the capture still has to confirm the cause. The holes
+pass takes at most half the tick's free slots, rounded down, and the rest go
+by priority. `walk` became a stepper, `Walk`, so dispatch can leave the holes
+early; mesh dispatch still walks it whole. Two Harness tests, not yet run: an
+opening tick and the first tick after a jump, each with 8 slots and jobs held.
