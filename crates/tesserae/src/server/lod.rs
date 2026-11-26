@@ -1797,6 +1797,17 @@ fn walk<'a>(
     })
 }
 
+/// The passes of one tick's generate dispatch, in order.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pass {
+    /// Holes, coarsest level first, up to half the free slots.
+    Holes,
+    /// By priority, each level up to its share of the limit.
+    Shared,
+    /// By priority alone.
+    Rest,
+}
+
 /// [`walk`] a step at a time, so a caller can leave the holes early or pass over a level.
 struct Walk {
     /// The due level being walked for holes, counted from the coarsest, and the offset next.
@@ -2526,25 +2537,42 @@ fn dispatch(
         .filter(|&i| std::mem::take(&mut state.level_mut(plans[i].level).pending))
         .collect();
     let mut below = None;
+    let mut flying = vec![0usize; plans.len()];
+    for (level, _) in jobs.generate.keys() {
+        if let Some(n) = flying.get_mut(Plan::index(level)) {
+            *n += 1;
+        }
+    }
+    // By priority a level's nearest Chunks can outrank every other level's for thousands of
+    // jobs, so each level that wants work first fills an even share of the limit, and only then
+    // does the rest go by priority alone.
+    let wanting = (0..plans.len())
+        .filter(|&i| due.contains(&i) || flying[i] > 0)
+        .count();
+    let share = budget.in_flight.generate.div_ceil(wanting.max(1));
     let mut walk = Walk::new(plans.len());
     // Rounded down, so a single free slot goes by priority: the holes pass reaches level 1 last,
     // and taking every slot it would starve it while any coarser level has a hole.
     let mut holes_left = free / 2;
+    let mut pass = Pass::Holes;
     loop {
-        let (holes, (i, d)) = if holes_left > 0 {
-            match walk.next_hole(orders, &due) {
-                Some(step) => (true, step),
-                None => {
-                    holes_left = 0;
-                    continue;
-                }
-            }
-        } else {
-            match walk.next_ranked(orders, &due, |_| true) {
-                Some(step) => (false, step),
-                None => break,
-            }
+        if pass == Pass::Holes && holes_left == 0 {
+            pass = Pass::Shared;
+        }
+        let step = match pass {
+            Pass::Holes => walk.next_hole(orders, &due),
+            Pass::Shared => walk.next_ranked(orders, &due, |i| flying[i] < share),
+            Pass::Rest => walk.next_ranked(orders, &due, |_| true),
         };
+        let Some((i, d)) = step else {
+            pass = match pass {
+                Pass::Holes => Pass::Shared,
+                Pass::Shared => Pass::Rest,
+                Pass::Rest => break,
+            };
+            continue;
+        };
+        let holes = pass == Pass::Holes;
         let plan = &plans[i];
         let coord = offset(plan.anchor, d);
         let level = state.level_mut(plan.level);
@@ -2570,6 +2598,7 @@ fn dispatch(
         }
         free -= 1;
         holes_left -= usize::from(holes);
+        flying[i] += 1;
         let level = state.level_mut(plan.level);
         #[cfg(any(feature = "dev", feature = "profiling"))]
         {
@@ -6175,5 +6204,60 @@ mod persistence_tests {
             by_level[1] > 0,
             "level 1 got none of the limit: {by_level:?}"
         );
+    }
+
+    #[test]
+    fn no_level_takes_the_whole_limit_while_another_has_chunks_waiting() {
+        let mut h = harness();
+        h.settled_then_held(limited(4));
+        let near: Vec<ChunkCoord> = h
+            .load_set(1)
+            .into_iter()
+            .filter(|c| [c.x, c.y, c.z].iter().all(|v| (-1..=0).contains(v)))
+            .collect();
+        assert_eq!(near.len(), 8, "the eight level-1 Chunks around the Eye");
+        let anchor = h.anchor_of(3);
+        let far: Vec<ChunkCoord> = h
+            .load_set(3)
+            .into_iter()
+            .filter(|&c| delta(anchor, c).abs().max_element() >= 2)
+            .take(4)
+            .collect();
+        {
+            let mut state = h.app.world_mut().resource_mut::<LodState>();
+            for &c in &near {
+                state.invalidate(1, c, LodCause::Edit);
+            }
+            for &c in &far {
+                state.invalidate(3, c, LodCause::Edit);
+            }
+        }
+        h.lod_tick();
+        let by_level = h.generating();
+        assert_eq!(by_level.iter().sum::<usize>(), 4, "{by_level:?}");
+        assert!(
+            by_level[3] > 0,
+            "level 1's nearer Chunks took the whole limit: {by_level:?}"
+        );
+        assert!(by_level[1] > 0, "{by_level:?}");
+    }
+
+    #[test]
+    fn a_level_alone_with_chunks_waiting_takes_the_whole_limit() {
+        let mut h = harness();
+        h.settled_then_held(limited(4));
+        let near: Vec<ChunkCoord> = h
+            .load_set(1)
+            .into_iter()
+            .filter(|c| [c.x, c.y, c.z].iter().all(|v| (-1..=0).contains(v)))
+            .collect();
+        {
+            let mut state = h.app.world_mut().resource_mut::<LodState>();
+            for &c in &near {
+                state.invalidate(1, c, LodCause::Edit);
+            }
+        }
+        h.lod_tick();
+        assert_eq!(h.generating()[1], 4, "alone, a level takes the whole limit");
     }
 }

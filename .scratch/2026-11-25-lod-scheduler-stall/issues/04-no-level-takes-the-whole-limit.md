@@ -23,3 +23,9 @@ hands out the limit, not because this needs 03's result.
 - [ ] Nearer Chunks still come first within a level.
 
 ## Comments
+
+2026-11-26: after the holes pass, a shared pass gives each level that is due
+or has jobs in flight up to an even share of the limit, by priority; then the
+rest go by priority alone, so a level alone still fills the limit. Two Harness
+tests, not yet run: level 1's eight nearest Chunks and four far level-3 Chunks
+regenerating under a limit of 4 split it, and level 1 alone takes all 4.
