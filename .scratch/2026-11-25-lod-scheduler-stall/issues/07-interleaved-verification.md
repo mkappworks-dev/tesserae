@@ -49,3 +49,19 @@ the game's `shown_s`; the coarse flag exists on the branch only:
 - Level 0 settles later on the branch in 7 rounds of 8: median 4.0 s against
   3.7 s. That is beyond noise, so this ticket's second item fails.
 - Not done: both measured items fail.
+
+2026-11-28: which ticket costs level 0? Four rounds of `main`, 03 only (no
+shares), 04 only (holes pass uncapped) and the branch, order rotated, load 6
+to 7.5, in `/tmp/lod-stall/v08-*`. Medians, seconds after the jump:
+
+| Side    | Levels 2-4 shown | Level 0 settled |
+| ------- | ---------------- | --------------- |
+| `main`  | 29.8             | 3.7             |
+| 03 only | 30.6             | 3.9             |
+| 04 only | 29.8             | 3.9             |
+| Branch  | 29.7             | 3.9             |
+
+- Either change alone costs level 0 about 0.2 s; neither is the one cause.
+- Levels 2 to 4: the branch ties `main` here and in the eight rounds above.
+- Current `main` had no slow run in 12; the slow mode has not shown since
+  ticket 01's runs on `0b03c594`, at load 8 to 36.
