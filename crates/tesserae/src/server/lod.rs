@@ -151,6 +151,12 @@ const IDLE_SCALE: usize = 8;
 /// no cave from above that far out, and it costs a thirtieth of the job.
 const COLUMNS_FROM: u32 = 3;
 
+/// Laid-out Settlements the coarse placement generator keeps, about 50 MB. Every coarse level
+/// asks for the Settlements under it, so with level 0's 32 a High fill laid each out about three
+/// times; this fills it 13% sooner. Keeping all of them, about 700 at High, would cost 136 MB
+/// (ticket 07 of `.scratch/2026-11-26-coarse-level-load-time/`).
+const COARSE_SETTLEMENTS_KEPT: usize = 512;
+
 /// How far levels are made, so a dev or profiling run can compare against what ships.
 /// From level `from` up, a coarse Chunk is generated at its own Voxel size instead of
 /// downsampled from eight children; `Columns` also drops the caves.
@@ -249,7 +255,12 @@ pub(in crate::server) struct LodGenerators {
 
 impl LodGenerators {
     pub fn new(world: &WorldSettings, level_zero: &Worldgen, levels: u32) -> Self {
-        let placement = Arc::new(level_zero.clone().with_own_caches(level_one_cells(world)));
+        let placement = Arc::new(
+            level_zero
+                .clone()
+                .with_own_caches(level_one_cells(world))
+                .keeping_settlements(COARSE_SETTLEMENTS_KEPT),
+        );
         // Level 1 is the downsample of a level 0 without features, so a pair of them cannot win
         // a coarse Voxel's vote.
         let bare = level_zero.params().without_surface_features();

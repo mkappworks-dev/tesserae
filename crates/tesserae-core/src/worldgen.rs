@@ -1366,6 +1366,14 @@ impl Worldgen {
         self
     }
 
+    /// This generator keeping up to `kept` laid-out Settlements, about 195 KB each, in place
+    /// of 32; it starts them afresh, as [`Self::with_own_caches`] does. What it answers is
+    /// unchanged.
+    pub fn keeping_settlements(mut self, kept: usize) -> Self {
+        self.layouts = Arc::new(layouts::Layouts::keeping(kept));
+        self
+    }
+
     /// Whether the two read and fill one column cache.
     pub fn shares_columns_with(&self, other: &Worldgen) -> bool {
         Arc::ptr_eq(&self.columns, &other.columns)

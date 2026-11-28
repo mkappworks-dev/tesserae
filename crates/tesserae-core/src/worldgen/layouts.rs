@@ -12,16 +12,31 @@ use super::structures::Structure;
 type CellKey = (usize, [i32; 2]);
 
 /// Shared by every clone of one generator, as streaming clones it per Chunk. Each value is a
-/// pure function of the generator and its key, so which thread or Chunk works it out first
-/// changes nothing.
-#[derive(Default)]
+/// pure function of the generator and its key, so which thread or Chunk works it out first, or
+/// how many are kept, changes nothing.
 pub(super) struct Layouts {
     structures: Memo<CellKey, Option<Structure>>,
     foundings: Memo<CellKey, Option<Founding>>,
     settlements: Memo<CellKey, Option<Arc<LaidSettlement>>>,
+    settlements_kept: usize,
+}
+
+impl Default for Layouts {
+    fn default() -> Self {
+        Layouts::keeping(LAID_KEPT)
+    }
 }
 
 impl Layouts {
+    pub(super) fn keeping(settlements_kept: usize) -> Self {
+        Layouts {
+            structures: Memo::default(),
+            foundings: Memo::default(),
+            settlements: Memo::default(),
+            settlements_kept: settlements_kept.max(1),
+        }
+    }
+
     pub(super) fn structure(
         &self,
         key: CellKey,
@@ -44,7 +59,7 @@ impl Layouts {
         work: impl FnOnce() -> Option<LaidSettlement>,
     ) -> Option<Arc<LaidSettlement>> {
         self.settlements
-            .get_or(key, LAID_KEPT, || work().map(Arc::new))
+            .get_or(key, self.settlements_kept, || work().map(Arc::new))
     }
 }
 
@@ -56,7 +71,7 @@ impl std::fmt::Debug for Layouts {
 
 const STRUCTURES_KEPT: usize = 16_384;
 const FOUNDINGS_KEPT: usize = 4_096;
-/// A Settlement laid out at the largest radius holds about 85 KB of road and grade.
+/// A laid-out Settlement holds about 195 KB of road and grade on average, measured on Terra.
 const LAID_KEPT: usize = 32;
 
 #[derive(Default)]
