@@ -1,6 +1,10 @@
 # 01: Generate each coarse level's surface band first
 
-Status: needs-triage
+Status: ready-for-agent
+
+Blocked by: 03
+
+Spec: [Coarse-level load time](../spec.md).
 
 ## Idea
 
@@ -15,13 +19,21 @@ surface Chunk near the Player waits behind sky above it.
 Ordering each level's Chunks that cross the ground before the sky and the deep
 rock could show most of the landscape in about a quarter of the time.
 
-## To decide
+## Decided
 
-- How the order is found before a Chunk is generated (the coarse agreement's
-  surface bounds already tell a sky Chunk from a buried one).
-- What the hold-back rules of 06 (a Chunk waits for its neighbours) make of a
-  sky neighbour not yet generated; air already counts as filled once known.
-- Measured as time to each level shown on `far` and on the user's World at
-  High, interleaved against `main`, under host load.
+- The surface is read from the coarser level already sent (Q3): the
+  children of a coarse Chunk neither all air nor all rock go first; the
+  children of a uniform one after, never skipped.
+- Across levels (Q4): the surface of levels 5 to 1, coarsest first, then
+  their sky and rock, in place of the holes pass's level at a time.
+- 06's hold-back rules stay as they are (Q6).
+
+## Acceptance
+
+- A unit test per rule beside `walk`'s, and one that a surface Chunk is sent
+  before its sky neighbour is generated.
+- 06's and 08's tests pass.
+- Time to each level shown, A/B against `main` per the spec, Q1; level 0's
+  settle no worse than noise.
 
 ## Comments
