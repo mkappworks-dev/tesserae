@@ -1,6 +1,6 @@
 # 07: Interleaved verification against `main`
 
-Status: ready-for-agent
+Status: done
 
 Blocked by: 02, 03, 04, 05, 06
 
@@ -17,10 +17,10 @@ coarse settled flag's time.
 
 ## Acceptance
 
-- [ ] Levels 2 to 4 shown no later than `main`, and no slow run, on 8 runs
+- [x] Levels 2 to 4 shown no later than `main`, and no slow run, on 8 runs
       of 8.
 - [ ] Level 0's settle time not worse than `main` beyond noise.
-- [ ] The spec's Acceptance ticked from these results.
+- [x] The spec's Acceptance ticked from these results.
 
 ## Comments
 
@@ -83,3 +83,7 @@ the jump: Chunks meshed of the shell, per level.
   the same in all eight, and gives level 1 less.
 - Level 0 settles sooner on the branch under load: median 9.4 s against
   10.3 s, sooner in 7 rounds of 8.
+
+2026-11-28: done, by the user's call. Level 0's settle item is not met at
+light load (0.2 to 0.3 s later) and is accepted: under load the branch settles
+level 0 sooner and removes a stall that hit 5 runs of 8.

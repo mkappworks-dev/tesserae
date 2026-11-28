@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: done
 
 # LOD scheduler stalls after a teleport
 
@@ -126,12 +126,12 @@ checked against `meshed` in `frames.flow.csv`. About half the runs are slow.
 
 ## Acceptance
 
-- [ ] Both open questions answered: with a test that reproduces the cause
+- [x] Both open questions answered: with a test that reproduces the cause
       where it is in the Server's logic, otherwise with the capture that shows
       it.
 - [x] No LOD level with Chunks waiting goes without a Job while another level
       takes the whole limit.
-- [ ] Levels 2 to 4 shown no later than `main` and no slow run, on 8 runs of
+- [x] Levels 2 to 4 shown no later than `main` and no slow run, on 8 runs of
       8 interleaved against `main`.
 - [x] A flag, separate from `streaming_settled`, that is true only when no
       coarse LOD level has Chunks waiting to generate or mesh, or Jobs in
@@ -160,3 +160,8 @@ checked against `meshed` in `frames.flow.csv`. About half the runs are slow.
 2026-11-28: the 27 s target came from the older `main`'s fast runs; current
 `main` (`fd81dded`) takes 28.7 s at load 7 with no slow run. By the user's
 call, the target is now: levels 2 to 4 no later than `main`, and no slow run.
+
+2026-11-28: done. Question 1 is reproduced by the scheduler tests (ticket 03);
+question 2 by the capture and trace (ticket 05): the workers are runnable but
+kept off a core. Under load `main` stalls in 5 runs of 8 and the branch in
+none (ticket 07).
