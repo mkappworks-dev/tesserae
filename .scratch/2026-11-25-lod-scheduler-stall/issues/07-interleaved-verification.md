@@ -65,3 +65,21 @@ to 7.5, in `/tmp/lod-stall/v08-*`. Medians, seconds after the jump:
 - Levels 2 to 4: the branch ties `main` here and in the eight rounds above.
 - Current `main` had no slow run in 12; the slow mode has not shown since
   ticket 01's runs on `0b03c594`, at load 8 to 36.
+
+2026-11-28: under load. Eight rounds of `main` and the branch taking turns,
+beside 13 busy loops, load 17 to 22, in `/tmp/lod-stall/v09-*`. Neither side
+shows levels 2 to 4 within the run, so this is how far each got, 61 s after
+the jump: Chunks meshed of the shell, per level.
+
+| Side   | Runs | L1 meshed   | L2 meshed   | L3 meshed   | L4 meshed   | L0 settled |
+| ------ | ---- | ----------- | ----------- | ----------- | ----------- | ---------- |
+| `main` | 5    | 394 - 420   | 146         | 416         | 531 - 584   | 9.7 - 10.7 |
+| `main` | 3    | 2097        | 997 - 1031  | 811 - 982   | 674 - 875   | 9.7 - 11.5 |
+| Branch | 8    | 571 - 792   | 1210 - 1327 | 1546 - 1666 | 1569 - 1772 | 8.3 - 9.7  |
+
+- The stall is back on `main` under load: in 5 runs of 8 levels 2 and 3 mesh
+  nothing new after the jump (146 and 416 are what they held before it).
+- The branch fills levels 2 to 4 1.3 to 4 times as far as `main`'s best runs,
+  the same in all eight, and gives level 1 less.
+- Level 0 settles sooner on the branch under load: median 9.4 s against
+  10.3 s, sooner in 7 rounds of 8.
