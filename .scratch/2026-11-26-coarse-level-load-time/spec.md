@@ -92,6 +92,9 @@ are dropped.
 - **Q15. 512 Settlements kept** by the coarse placement generator, about
   50 MB, not all of them (136 MB on the spec's World) and not a smaller
   Settlement first.
+- **Q16. Order from here:** 05 (the pool's size, in a presented window),
+  then 08 (B: level 1's repeated surface queries), then the PR, on this
+  branch, in a new session.
 
 ## Out of scope
 
