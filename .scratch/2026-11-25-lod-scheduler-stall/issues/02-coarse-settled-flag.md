@@ -1,6 +1,6 @@
 # 02: A flag for the coarse levels being settled
 
-Status: ready-for-agent
+Status: done
 
 Blocked by: none
 
@@ -18,12 +18,12 @@ then time the coarse fill without reading per-level counts.
 
 ## Acceptance
 
-- [ ] A Harness test: the flag is false while any coarse level has a Chunk
+- [x] A Harness test: the flag is false while any coarse level has a Chunk
       waiting to generate or mesh, or a Job in flight, and true once every
       level is shown.
-- [ ] A Harness test: a level-1 Chunk held back under level 0 does not keep
+- [x] A Harness test: a level-1 Chunk held back under level 0 does not keep
       the flag false.
-- [ ] The flag is in the frame capture; `streaming_settled` is unchanged.
+- [x] The flag is in the frame capture; `streaming_settled` is unchanged.
 
 ## Comments
 
@@ -31,3 +31,6 @@ then time the coarse fill without reading per-level counts.
 `streaming_settled`; `profile-frames` reports `coarse_settle_s` per move beside
 `settle_s`. Two Harness tests written, not yet run: tests, clippy and cargo-ci
 run once every ticket is written, by the user's choice.
+
+2026-11-28: done. Both Harness tests and a third (a held Chunk waiting to
+regenerate keeps the flag false) pass on the branch rebased on `fd81dded`.

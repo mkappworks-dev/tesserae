@@ -1,6 +1,6 @@
 # 04: No LOD level takes the whole limit
 
-Status: ready-for-agent
+Status: done
 
 Blocked by: 03
 
@@ -16,11 +16,11 @@ hands out the limit, not because this needs 03's result.
 
 ## Acceptance
 
-- [ ] A Harness test, counting ticks, that fails on `main`: after a jump, a
+- [x] A Harness test, counting ticks, that fails on `main`: after a jump, a
       level with Chunks waiting gets no Job for many ticks.
-- [ ] The test passes; every level with waiting Chunks gets a Job within a
+- [x] The test passes; every level with waiting Chunks gets a Job within a
       stated number of ticks.
-- [ ] Nearer Chunks still come first within a level.
+- [x] Nearer Chunks still come first within a level.
 
 ## Comments
 
@@ -29,3 +29,7 @@ or has jobs in flight up to an even share of the limit, by priority; then the
 rest go by priority alone, so a level alone still fills the limit. Two Harness
 tests, not yet run: level 1's eight nearest Chunks and four far level-3 Chunks
 regenerating under a limit of 4 split it, and level 1 alone takes all 4.
+
+2026-11-28: done. The split test fails with `main`'s rule put back by hand and
+passes with the shares, within one tick; the level-alone test passes on both.
+The shared pass walks each level's Chunks by priority, so nearer come first.

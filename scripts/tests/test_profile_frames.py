@@ -224,6 +224,32 @@ class Workers(unittest.TestCase):
             'children_in_load': dict(count=16, per_s=8, per_chunk=2)})
 
 
+    def test_a_coarse_level_counts_how_the_lod_scheduler_gave_its_jobs(self):
+        counters = ['given_holes', 'given_ranked', 'due_ticks', 'starved_ticks']
+        header = ('frame_id,t_s,level,generate_waiting,generate_run,generate_cpu_ms,'
+                  'generate_wall_ms,relight_waiting,relight_run,relight_cpu_ms,mesh_waiting,'
+                  'mesh_run,mesh_cpu_ms,fluid_run,fluid_cpu_ms,' + ','.join(counters) + '\n')
+        # t, level, Chunks generated, wall time, then each counter, since the World opened.
+        flow = [(22.0, 0, 10, 50, (0, 0, 0, 0)), (22.0, 1, 4, 30, (1, 0, 3, 2)),
+                (24.0, 0, 30, 90, (0, 0, 0, 0)), (24.0, 1, 12, 70, (5, 4, 13, 6))]
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            run = root / 'flight-1-on'
+            run.mkdir()
+            (run / 'frames.csv').write_text(FRAME_HEADER + ''.join(
+                f'{i},{start},{end},fixture,10,true,0,0,0,,0\n'
+                for i, (start, end) in enumerate([(22.0, 23.0), (23.0, 24.0)])))
+            (run / 'frames.render.csv').write_text(
+                'frame_id,render_schedule_wall_ms,render_thread_cpu_ms\n')
+            (run / 'frames.flow.csv').write_text(header + ''.join(
+                f'0,{t},{level},0,{chunks},0,{wall},0,0,0,0,0,0,0,0,' + ','.join(map(str, counts))
+                + '\n' for t, level, chunks, wall, counts in flow))
+            PROFILE['analyze'](root)
+            workers = json.loads((root / 'streaming.json').read_text())['flight-1-on']['workers']
+        self.assertEqual({k: v['count'] for k, v in workers['1']['counts'].items()},
+                         dict(given_holes=4, given_ranked=4, due_ticks=10, starved_ticks=4))
+        self.assertEqual(workers['0']['counts'], {})
+
 class Moves(unittest.TestCase):
     def test_each_move_settles_after_it_is_first_seen_unsettled(self):
         frames = [(21.9, 22.0, 'true', 0), (22.0, 22.1, 'true', 1), (22.1, 22.2, 'false', 1),
@@ -293,6 +319,33 @@ class Moves(unittest.TestCase):
             move = moves_run(Path(folder), frames, flow)[0]
         self.assertIsNone(move['coarse_generated'])
 
+
+    def test_a_move_times_the_coarse_settled_flag_beside_streaming_settled(self):
+        header = FRAME_HEADER.replace('streaming_settled,',
+                                      'streaming_settled,streaming_coarse_settled,')
+        # start, end, streaming_settled, streaming_coarse_settled, fixture_moves.
+        frames = [(21.9, 22.0, 'true', 'true', 0), (22.0, 22.1, 'false', 'false', 1),
+                  (22.1, 23.0, 'true', 'false', 1), (23.0, 25.5, 'true', 'false', 1),
+                  (25.5, 26.0, 'true', 'true', 1)]
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            run = root / 'revisit-1-on'
+            run.mkdir()
+            (run / 'frames.csv').write_text(header + ''.join(
+                f'{i},{start},{end},fixture,10,{settled},{coarse},{moves},0,0,,0\n'
+                for i, (start, end, settled, coarse, moves) in enumerate(frames)))
+            (run / 'frames.render.csv').write_text(
+                'frame_id,render_schedule_wall_ms,render_thread_cpu_ms\n')
+            PROFILE['analyze'](root)
+            move = json.loads((root / 'streaming.json').read_text())['revisit-1-on']['moves'][0]
+        self.assertAlmostEqual(move['settle_s'], 0.1)
+        self.assertAlmostEqual(move['coarse_settle_s'], 3.5)
+
+    def test_a_move_from_before_the_coarse_settled_flag_has_no_coarse_settle_time(self):
+        frames = [(21.9, 22.0, 'true', 0), (22.0, 22.1, 'false', 1), (22.1, 22.2, 'true', 1)]
+        with tempfile.TemporaryDirectory() as folder:
+            moves = moves_run(Path(folder), frames, [])
+        self.assertNotIn('coarse_settle_s', moves[0])
 
 if __name__ == '__main__':
     unittest.main()

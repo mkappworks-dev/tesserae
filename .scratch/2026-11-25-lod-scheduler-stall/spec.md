@@ -129,11 +129,11 @@ checked against `meshed` in `frames.flow.csv`. About half the runs are slow.
 - [ ] Both open questions answered: with a test that reproduces the cause
       where it is in the Server's logic, otherwise with the capture that shows
       it.
-- [ ] No LOD level with Chunks waiting goes without a Job while another level
+- [x] No LOD level with Chunks waiting goes without a Job while another level
       takes the whole limit.
 - [ ] Levels 2 to 4 shown within 27 s of the jump on 8 runs of 8, interleaved
       against `main` with `long.py`.
-- [ ] A flag, separate from `streaming_settled`, that is true only when no
+- [x] A flag, separate from `streaming_settled`, that is true only when no
       coarse LOD level has Chunks waiting to generate or mesh, or Jobs in
       flight.
       `streaming_settled` keeps its level-0 meaning, so earlier settle times

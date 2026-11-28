@@ -27,11 +27,11 @@ whether the spec's likely answer held.
 
 ## Acceptance
 
-- [ ] The new columns are in `frames.flow.csv` and documented in the
+- [x] The new columns are in `frames.flow.csv` and documented in the
       frame-profiling performance doc; the frame-profiling script and its
       tests read them.
-- [ ] Eight `main` runs captured; slow and fast runs named.
-- [ ] Both open questions answered in Comments from the data, or a named
+- [x] Eight `main` runs captured; slow and fast runs named.
+- [x] Both open questions answered in Comments from the data, or a named
       counter that is still missing.
 - [ ] Tickets 05 and 06 updated from the findings and moved out of
       `needs-info`, or set to `wontfix` with the reason.
@@ -75,3 +75,7 @@ CPU time, and all stages together use about 1.5 of the three workers against
 2.8 in fast runs. Host load does not explain it (run 7 started at load 8). A
 job waiting inside itself, on a lock or on memory, fits; a sampled trace of
 the workers in a slow run is what would show it.
+
+2026-11-28: the frame-profiling script's tests now read the scheduler counts,
+`wall_ms` and `coarse_settle_s`. Left: tickets 05 and 06, which wait on the
+user's call.

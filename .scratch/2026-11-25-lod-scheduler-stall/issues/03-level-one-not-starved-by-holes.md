@@ -1,6 +1,6 @@
 # 03: Level 1 gets Jobs while coarser holes wait
 
-Status: ready-for-agent
+Status: done
 
 Blocked by: 01
 
@@ -18,10 +18,10 @@ different cause for open question 1, fix that one instead and record why here.
 
 ## Acceptance
 
-- [ ] A Harness test, counting ticks with the busy limit, that fails on `main`:
+- [x] A Harness test, counting ticks with the busy limit, that fails on `main`:
       level 1 gets no Job for many ticks while coarser levels have holes.
-- [ ] The test passes; level 1 gets a Job within a stated number of ticks.
-- [ ] A test still shows that in the first tick after a jump, the coarsest
+- [x] The test passes; level 1 gets a Job within a stated number of ticks.
+- [x] A test still shows that in the first tick after a jump, the coarsest
       level's holes get Jobs.
 
 ## Comments
@@ -32,3 +32,7 @@ pass takes at most half the tick's free slots, rounded down, and the rest go
 by priority. `walk` became a stepper, `Walk`, so dispatch can leave the holes
 early; mesh dispatch still walks it whole. Two Harness tests, not yet run: an
 opening tick and the first tick after a jump, each with 8 slots and jobs held.
+
+2026-11-28: done. Ticket 01's capture confirmed the cause. Both tests fail
+with `main`'s rule (holes pass uncapped, no shares) put back by hand, and pass
+with the cap: level 1 gets Jobs in the opening tick itself.
