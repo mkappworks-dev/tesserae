@@ -20,7 +20,7 @@ use crate::server::{
     streaming::{
         StreamingSettings,
         causes::{Cause, LodCause, SolveCause},
-        stats::{Entered, Flow, Stages, StreamingStats},
+        stats::{Entered, Flow, LodTicks, Stages, StreamingStats},
     },
 };
 use crate::world::WorldSettings;
@@ -68,6 +68,7 @@ struct FlowRow {
     meshed: usize,
     flow: Flow,
     fluid_run: (u64, f64),
+    lod_ticks: LodTicks,
 }
 
 struct Row {
@@ -82,6 +83,7 @@ struct Row {
     fixture: ProfileFixtureStatus,
     shown: bool,
     settled: bool,
+    coarse_settled: bool,
     focused: bool,
     holes: Holes,
     visible: Visible,
@@ -306,6 +308,7 @@ fn sample_flow(mut profile: ResMut<Profile>, streaming: Res<StreamingStats>) {
             meshed: stats.meshed,
             flow: stats.flow,
             fluid_run: streaming.fluid_run,
+            lod_ticks: streaming.lod_ticks,
         });
     }
 }
@@ -390,6 +393,7 @@ fn end(
         fixture: *fixture,
         shown: streaming.shown,
         settled: streaming.settled,
+        coarse_settled: streaming.coarse_settled,
         focused: windows.iter().any(|w| w.focused),
         holes: drawn.holes.as_deref().copied().unwrap_or_default(),
         visible: *drawn.visible,
@@ -421,7 +425,7 @@ fn save(
     );
     writeln!(
         out,
-        "frame_id,start_s,end_s,phase,frame_ms,main_wall_ms,main_cpu_ms,server_wall_ms,longest_tick_ms,upload_wall_ms,uploads,sort_wall_ms,sorts,streaming_shown,streaming_settled,simulation_step,simulation_idle,simulation_running,awaiting,suspended,timers,landed,deferred,focused,fixture_ready,fixture_ignitions,fixture_fire_burning,fixture_moves,save_snapshots,save_snapshot_ms,save_worker_ms,save_chunks,rule_holes,fill_holes{}",
+        "frame_id,start_s,end_s,phase,frame_ms,main_wall_ms,main_cpu_ms,server_wall_ms,longest_tick_ms,upload_wall_ms,uploads,sort_wall_ms,sorts,streaming_shown,streaming_settled,streaming_coarse_settled,simulation_step,simulation_idle,simulation_running,awaiting,suspended,timers,landed,deferred,focused,fixture_ready,fixture_ignitions,fixture_fire_burning,fixture_moves,save_snapshots,save_snapshot_ms,save_worker_ms,save_chunks,rule_holes,fill_holes{}",
         (0..LEVELS)
             .map(|l| format!(",rule_holes_l{l},fill_holes_l{l}"))
             .chain(std::iter::once(",chunk_entities".to_string()))
@@ -439,7 +443,7 @@ fn save(
         let phase = phase(r.start_s);
         write!(
             out,
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
             r.id,
             r.start_s,
             r.start_s + r.interval_s,
@@ -455,6 +459,7 @@ fn save(
             r.cost.sorts,
             r.shown,
             r.settled,
+            r.coarse_settled,
             r.sim.step,
             r.sim.idle,
             r.sim.running,
@@ -612,7 +617,7 @@ fn save(
     for (stage, _) in columns.named() {
         write!(
             flow,
-            ",{stage}_waiting,{stage}_in_flight,{stage}_run,{stage}_cpu_ms"
+            ",{stage}_waiting,{stage}_in_flight,{stage}_run,{stage}_cpu_ms,{stage}_wall_ms"
         )?;
     }
     write!(flow, ",mesh_empty,fluid_run,fluid_cpu_ms")?;
@@ -623,7 +628,7 @@ fn save(
     }
     writeln!(
         flow,
-        ",children_generated,children_in_load,jobs_in_load,limit_reached"
+        ",children_generated,children_in_load,jobs_in_load,given_holes,given_ranked,due_ticks,starved_ticks,lod_ticks,lod_busy_ticks,lod_free,limit_reached"
     )?;
     let limited = profile.flow.len() + 32 > MAX_FLOW_ROWS;
     for r in &profile.flow {
@@ -633,9 +638,10 @@ fn save(
             r.frame_id, r.t_s, r.level, r.held, r.meshed
         )?;
         for (_, s) in r.flow.stages.named() {
+            let wall_ms = s.wall_ms.map(|ms| ms.to_string()).unwrap_or_default();
             write!(
                 flow,
-                ",{},{},{},{}",
+                ",{},{},{},{},{wall_ms}",
                 s.waiting, s.in_flight, s.run, s.cpu_ms
             )?;
         }
@@ -649,11 +655,20 @@ fn save(
                 write!(flow, ",{}", s.causes[i])?;
             }
         }
-        let c = r.flow.children;
+        let (c, g, t) = (r.flow.children, r.flow.scheduled, r.lod_ticks);
         writeln!(
             flow,
-            ",{},{},{},{limited}",
-            c.generated, c.in_load, c.jobs_in_load
+            ",{},{},{},{},{},{},{},{},{},{},{limited}",
+            c.generated,
+            c.in_load,
+            c.jobs_in_load,
+            g.holes,
+            g.ranked,
+            g.due_ticks,
+            g.starved_ticks,
+            t.ticks,
+            t.busy,
+            t.free
         )?;
     }
     flow.flush()?;
@@ -770,6 +785,7 @@ mod tests {
                 fixture: ProfileFixtureStatus::default(),
                 shown: false,
                 settled: false,
+                coarse_settled: false,
                 focused: false,
                 holes: Holes::default(),
                 visible: Visible::default(),
@@ -804,6 +820,7 @@ mod tests {
             fixture: ProfileFixtureStatus::default(),
             shown: false,
             settled: false,
+            coarse_settled: false,
             focused: false,
             holes: Holes::default(),
             visible: Visible::default(),

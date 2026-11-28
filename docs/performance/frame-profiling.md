@@ -281,6 +281,10 @@ each one `streaming.json`'s `moves` reports:
   after an unsettled one, since stats published before a jump still read
   settled. `blank_s` is the time before that first frame with no frame at all:
   the save, teardown and load of a reopen, zero for a jump.
+- `coarse_settle_s`: the same for `streaming_coarse_settled`, which is true once
+  no coarse level has a Chunk waiting to generate or mesh, or a job in flight; a
+  level-1 Chunk held back while level 0 draws all eight of its children does not
+  count. Absent for a capture made before the column existed.
 - `worker_cpu_ms` per level and stage, `fluid_cpu_ms` and
   `coarse_generate_share` (levels 1 and up's generation over all of it) from the
   move until settled. `streaming_settled` is level 0's, and level 0 has the
@@ -378,7 +382,18 @@ itself about 3.7% of median.
   are counted as dispatched, so a job a move cancels before it runs is counted
   here and not in `*_run`. `streaming.json` reports each, per level, under
   `counts`: over the measured phase, per second and per Chunk generated at that
-  level.
+  level. Above level 0, `generate_wall_ms` and `mesh_wall_ms` are the jobs' wall
+  time on their worker since the World opened, which `*_cpu_ms` falls short of
+  when a worker waits; they are empty at level 0. `given_holes` and
+  `given_ranked` count the generate jobs the LOD scheduler gave the level in its
+  holes pass, coarsest level first, and by priority; `due_ticks` the ticks the
+  level was due, and `starved_ticks` those of them in which the limit ran out
+  and it got no job, whether or not it had work left. `streaming.json` reports
+  these four under `counts` too. `lod_ticks`, `lod_busy_ticks` and `lod_free`,
+  the same on every row, are the LOD scheduler's ticks since the World opened,
+  those of them that began with a level-0 job in flight and so ran on the busy
+  limit, and the generate slots free as the last tick's dispatch began. Worker
+  CPU across every stage is each level's `*_cpu_ms` plus `fluid_cpu_ms`.
 - `frames.gpu.csv`, under `--instruments gpu` only, has GPU timestamps per
   frame: `frame_start`, `frame_end`, and per camera order `view_start`,
   `prepass_end`, `main_start`, `opaque_end`, `main_end` and `view_end`, in

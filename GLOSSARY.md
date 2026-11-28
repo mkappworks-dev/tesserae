@@ -178,6 +178,9 @@ aggregates. Level 0 is full detail.
 distance from the Eye, in metres. Its outer distance is set by the Quality
 curve.
 
+**LOD scheduler** — the Server's choice, each tick, of which coarse Chunks get a
+Job, across every LOD level, by priority and within a limit of Jobs in flight.
+
 **Quality curve** — what sets the outer distance of every coarse LOD level's
 ring, from two values in metres: a unit `u` and a reach, so coarse level k ends
 at `u * 2^k` or at the reach, whichever is nearer. A Player's preference, which

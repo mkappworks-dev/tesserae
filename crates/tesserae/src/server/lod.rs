@@ -494,6 +494,8 @@ struct Level {
     meshed: Counts<LodCause>,
     #[cfg(any(feature = "dev", feature = "profiling"))]
     sizes: HashMap<ChunkCoord, measure::MeshSize>,
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    scheduled: super::streaming::stats::Scheduled,
 }
 
 #[derive(Resource, Default)]
@@ -504,6 +506,8 @@ pub(in crate::server) struct LodState {
     offsets: Vec<(Shell, Arc<Vec<IVec3>>)>,
     #[cfg(any(feature = "dev", feature = "profiling"))]
     children: super::streaming::stats::Children,
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    ticks: super::streaming::stats::LodTicks,
 }
 
 impl Level {
@@ -579,6 +583,18 @@ impl LodState {
     #[cfg(any(feature = "dev", feature = "profiling"))]
     pub fn children(&self) -> super::streaming::stats::Children {
         self.children
+    }
+
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    pub fn scheduled(&self, level: u32) -> super::streaming::stats::Scheduled {
+        self.levels
+            .get(level as usize - 1)
+            .map_or_else(Default::default, |l| l.scheduled)
+    }
+
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    pub fn ticks(&self) -> super::streaming::stats::LodTicks {
+        self.ticks
     }
 
     pub(in crate::server) fn invalidate(&mut self, level: u32, coord: ChunkCoord, cause: LodCause) {
@@ -747,6 +763,13 @@ pub(in crate::server) mod measure {
             self.0[level as usize]
                 .each_ref()
                 .map(|spent| spent.cpu_nanos.load(Relaxed) as f64 / 1e6)
+        }
+
+        /// Wall time on the worker to generate, and to mesh, since the World opened.
+        pub fn wall_ms(&self, level: u32) -> [f64; 2] {
+            self.0[level as usize]
+                .each_ref()
+                .map(|spent| spent.nanos.load(Relaxed) as f64 / 1e6)
         }
 
         fn cost(&self, level: u32, stage: usize) -> JobCost {
@@ -1760,26 +1783,80 @@ fn walk<'a>(
     orders: &'a [Order],
     due: &'a [usize],
 ) -> impl Iterator<Item = (bool, usize, IVec3)> + 'a {
-    let holes = due
-        .iter()
-        .rev()
-        .flat_map(move |&i| orders[i].offsets().map(move |d| (true, i, d)));
-    let mut cursors = vec![0usize; orders.len()];
-    let rest = std::iter::from_fn(move || {
+    let mut walk = Walk::new(orders.len());
+    let mut holes = true;
+    std::iter::from_fn(move || {
+        if holes {
+            if let Some((i, d)) = walk.next_hole(orders, due) {
+                return Some((true, i, d));
+            }
+            holes = false;
+        }
+        walk.next_ranked(orders, due, |_| true)
+            .map(|(i, d)| (false, i, d))
+    })
+}
+
+/// The passes of one tick's generate dispatch, in order.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pass {
+    /// Holes, coarsest level first, up to half the free slots.
+    Holes,
+    /// By priority, each level up to its share of the limit.
+    Shared,
+    /// By priority alone.
+    Rest,
+}
+
+/// [`walk`] a step at a time, so a caller can leave the holes early or pass over a level.
+struct Walk {
+    /// The due level being walked for holes, counted from the coarsest, and the offset next.
+    hole: (usize, usize),
+    /// Per plan, the next offset of its order to rank.
+    cursors: Vec<usize>,
+}
+
+impl Walk {
+    fn new(plans: usize) -> Self {
+        Walk {
+            hole: (0, 0),
+            cursors: vec![0; plans],
+        }
+    }
+
+    fn next_hole(&mut self, orders: &[Order], due: &[usize]) -> Option<(usize, IVec3)> {
+        loop {
+            let &i = due.iter().rev().nth(self.hole.0)?;
+            if let Some(&(_, d)) = orders[i].entries.get(self.hole.1) {
+                self.hole.1 += 1;
+                return Some((i, d));
+            }
+            self.hole = (self.hole.0 + 1, 0);
+        }
+    }
+
+    /// The best-ranked offset not yet walked of a due level `open` admits. A level `open`
+    /// turns away keeps its place for a later call.
+    fn next_ranked(
+        &mut self,
+        orders: &[Order],
+        due: &[usize],
+        open: impl Fn(usize) -> bool,
+    ) -> Option<(usize, IVec3)> {
+        let cursors = &self.cursors;
         let best = due
             .iter()
             .copied()
-            .filter(|&i| cursors[i] < orders[i].entries.len())
+            .filter(|&i| open(i) && cursors[i] < orders[i].entries.len())
             .min_by(|&a, &b| {
                 orders[a].entries[cursors[a]]
                     .0
                     .total_cmp(&orders[b].entries[cursors[b]].0)
             })?;
-        let d = orders[best].entries[cursors[best]].1;
-        cursors[best] += 1;
-        Some((false, best, d))
-    });
-    holes.chain(rest)
+        let d = orders[best].entries[self.cursors[best]].1;
+        self.cursors[best] += 1;
+        Some((best, d))
+    }
 }
 
 #[expect(
@@ -1802,6 +1879,8 @@ pub(in crate::server) fn stream_lod(
     player: Query<&Player>,
     (mut orders, time, level_zero): (ResMut<LodOrders>, Option<Res<Time>>, Res<super::jobs::Jobs>),
 ) {
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    let busy = level_zero.in_flight() > 0;
     let budget = budget.for_tick(level_zero.in_flight());
     // Never more than the generators, which the doubling to the ceiling, the most a curve has, sized.
     let levels = level_count(&settings).min(generators.levels());
@@ -1814,6 +1893,11 @@ pub(in crate::server) fn stream_lod(
     let Ok(player) = player.single() else {
         return;
     };
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    {
+        state.ticks.ticks += 1;
+        state.ticks.busy += u64::from(busy);
+    }
     let changed = meshes.take_cover_changes();
 
     jobs.generate.reset_counts();
@@ -2096,6 +2180,59 @@ fn mark_cover(
 
 fn drawn_by_level_zero(meshes: &MeshState, covering: ChunkCoord) -> bool {
     covering.children().all(|c| meshes.is_delivered(c))
+}
+
+/// No coarse level around `eye`, of the first `levels`, has a Chunk of its load extent not held
+/// or waiting to regenerate, a Chunk it meshes whose mesh is out of date, or a job in flight. Two
+/// stay out of date without waiting: a Chunk of a covered hole that finer levels already cover,
+/// and a level-1 Chunk held back while level 0 draws all eight children (ADR-0019), which may
+/// stay held back for as long as level 0 draws there.
+#[cfg(any(test, feature = "dev", feature = "profiling"))]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "read once a tick by the stats; a bundle would be a type used once"
+)]
+pub(in crate::server) fn coarse_settled(
+    store: &LodStore,
+    state: &LodState,
+    jobs: &LodJobs,
+    level_zero: &MeshState,
+    world: &WorldSettings,
+    settings: &StreamingSettings,
+    levels: u32,
+    eye: Vec3,
+) -> bool {
+    if jobs.generate.in_flight() + jobs.mesh.in_flight() > 0 {
+        return false;
+    }
+    (1..level_count(settings).min(levels)).all(|level| {
+        let rings = LevelRings::new(*settings, world.cell_size(), level);
+        let anchor = world.chunk_at_level(eye, level);
+        let held = rings
+            .load
+            .offsets()
+            .into_iter()
+            .all(|d| store.contains(level, offset(anchor, d)));
+        let hole = hole_covered_at(level, &rings);
+        let meshed = Shell {
+            outer: rings.mesh.outer,
+            hole: rings.mesh.hole.filter(|_| hole.is_none()),
+        };
+        held && state.levels.get(level as usize - 1).is_none_or(|l| {
+            let regenerating = l
+                .stale
+                .iter()
+                .any(|&c| rings.load.contains(delta(anchor, c)));
+            let meshing = l.dirty.iter().any(|&c| {
+                let d = delta(anchor, c);
+                meshed.contains(d)
+                    && !l.deferred.contains(&c)
+                    && !(hole.is_some_and(|h| h.contains(d))
+                        && covered_by_finer(state, level_zero, (level, c)))
+            });
+            !regenerating && !meshing
+        })
+    })
 }
 
 /// A level-1 Chunk whose eight children level 0 draws is wholly discarded by the Client
@@ -2400,7 +2537,20 @@ fn dispatch(
         .in_flight
         .generate
         .saturating_sub(jobs.generate.in_flight());
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    let mut given = vec![0u64; plans.len()];
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    {
+        state.ticks.free = free;
+    }
     if free == 0 {
+        #[cfg(any(feature = "dev", feature = "profiling"))]
+        {
+            let pending: Vec<usize> = (0..plans.len())
+                .filter(|&i| state.level_mut(plans[i].level).pending)
+                .collect();
+            tally(plans, state, &pending, &given, true);
+        }
         return;
     }
     // A level's scan is due after a landing, an anchor move or a new order.
@@ -2410,7 +2560,39 @@ fn dispatch(
         .filter(|&i| std::mem::take(&mut state.level_mut(plans[i].level).pending))
         .collect();
     let mut below = None;
-    for (holes, i, d) in walk(orders, &due) {
+    let mut flying = vec![0usize; plans.len()];
+    for (level, _) in jobs.generate.keys() {
+        if let Some(n) = flying.get_mut(Plan::index(level)) {
+            *n += 1;
+        }
+    }
+    // By priority a level's nearest Chunks can outrank every other level's for thousands of
+    // jobs, so each due level first fills an even share of the limit, and only then does the
+    // rest go by priority alone. A level that is not due finished its last scan: it wants nothing.
+    let share = budget.in_flight.generate.div_ceil(due.len().max(1));
+    let mut walk = Walk::new(plans.len());
+    // Rounded down, so a single free slot goes by priority: the holes pass reaches level 1 last,
+    // and taking every slot it would starve it while any coarser level has a hole.
+    let mut holes_left = free / 2;
+    let mut pass = Pass::Holes;
+    loop {
+        if pass == Pass::Holes && holes_left == 0 {
+            pass = Pass::Shared;
+        }
+        let step = match pass {
+            Pass::Holes => walk.next_hole(orders, &due),
+            Pass::Shared => walk.next_ranked(orders, &due, |i| flying[i] < share),
+            Pass::Rest => walk.next_ranked(orders, &due, |_| true),
+        };
+        let Some((i, d)) = step else {
+            pass = match pass {
+                Pass::Holes => Pass::Shared,
+                Pass::Shared => Pass::Rest,
+                Pass::Rest => break,
+            };
+            continue;
+        };
+        let holes = pass == Pass::Holes;
         let plan = &plans[i];
         let coord = offset(plan.anchor, d);
         let level = state.level_mut(plan.level);
@@ -2430,10 +2612,20 @@ fn dispatch(
             for &i in &due {
                 state.level_mut(plans[i].level).pending = true;
             }
+            #[cfg(any(feature = "dev", feature = "profiling"))]
+            tally(plans, state, &due, &given, true);
             return;
         }
         free -= 1;
+        holes_left -= usize::from(holes);
+        flying[i] += 1;
         let level = state.level_mut(plan.level);
+        #[cfg(any(feature = "dev", feature = "profiling"))]
+        {
+            given[i] += 1;
+            level.scheduled.holes += u64::from(holes);
+            level.scheduled.ranked += u64::from(!holes);
+        }
         let cause = if held {
             level.stale.cause(&coord)
         } else {
@@ -2530,6 +2722,19 @@ fn dispatch(
                 }
             })
         });
+    }
+    #[cfg(any(feature = "dev", feature = "profiling"))]
+    tally(plans, state, &due, &given, false);
+}
+
+/// Counts a tick for each level in `due`: due, and starved when the limit ran out and it got no
+/// job, whether or not it had work left. `given` is indexed like `plans`.
+#[cfg(any(feature = "dev", feature = "profiling"))]
+fn tally(plans: &[Plan], state: &mut LodState, due: &[usize], given: &[u64], ran_out: bool) {
+    for &i in due {
+        let scheduled = &mut state.level_mut(plans[i].level).scheduled;
+        scheduled.due_ticks += 1;
+        scheduled.starved_ticks += u64::from(ran_out && given[i] == 0);
     }
 }
 
@@ -2785,6 +2990,17 @@ mod tests {
         }
     }
 
+    /// At most `generate` generate jobs in flight, busy or idle.
+    fn limited(generate: usize) -> LodBudget {
+        LodBudget {
+            in_flight: LodCounts {
+                generate,
+                ..unlimited().in_flight
+            },
+            ..unlimited()
+        }
+    }
+
     fn harness_with(settings: StreamingSettings, budget: LodBudget) -> Harness {
         let mut h = Harness::new(settings, UNLIMITED);
         h.app.insert_resource(budget);
@@ -2943,6 +3159,52 @@ mod tests {
 
         fn delivered_at(&self, level: u32) -> HashSet<ChunkCoord> {
             self.lod_state().delivered(level)
+        }
+
+        fn coarse_settled(&self) -> bool {
+            let world = self.app.world();
+            let eye = world.get::<Player>(self.anchor).unwrap().eye();
+            coarse_settled(
+                self.lod_store(),
+                self.lod_state(),
+                self.lod_jobs(),
+                world.resource::<MeshState>(),
+                world.resource::<WorldSettings>(),
+                world.resource::<StreamingSettings>(),
+                world.resource::<LodGenerators>().levels(),
+                eye,
+            )
+        }
+
+        /// Generate jobs in flight, indexed by level.
+        fn generating(&self) -> [usize; LEVELS as usize] {
+            let mut by_level = [0; LEVELS as usize];
+            for (level, _) in self.lod_jobs().generate.keys() {
+                by_level[level as usize] += 1;
+            }
+            by_level
+        }
+
+        /// Settles, then keeps every generate job from starting under `budget`, so one tick's
+        /// dispatch can be read off.
+        fn settled_then_held(&mut self, budget: LodBudget) {
+            self.lod_settle();
+            self.app.insert_resource(budget);
+            self.app
+                .world_mut()
+                .resource_mut::<LodJobs>()
+                .generate
+                .hold
+                .hold();
+        }
+
+        fn mark_dirty(&mut self, level: u32, coord: ChunkCoord, held_back: bool) {
+            let mut state = self.app.world_mut().resource_mut::<LodState>();
+            let level = state.level_mut(level);
+            level.dirty.insert(coord, LodCause::Edit);
+            if held_back {
+                level.deferred.insert(coord, LodCause::Edit);
+            }
         }
 
         fn edit(&mut self, at: [i32; 3], voxel: Voxel) {
@@ -3549,7 +3811,8 @@ mod tests {
 
         // Dispatch is synchronous, so the first tick's count does not depend on how fast the
         // workers are, and nothing has landed yet to be capped.
-        // Everything is a hole, so the coarsest level goes first, in its priority order.
+        // Everything is a hole: half the slots, rounded down, go to the coarsest level in its
+        // priority order, and the rest by each level's share.
         h.lod_tick();
         assert_eq!(h.lod_jobs().generate.counts().0, 5);
         let coarsest = LEVELS - 1;
@@ -3557,11 +3820,15 @@ mod tests {
         let first: HashSet<LodKey> = h.app.world().resource::<LodOrders>().load
             [Plan::index(coarsest)]
         .offsets()
-        .take(5)
+        .take(2)
         .map(|d| (coarsest, offset(anchor, d)))
         .collect();
         let keys: HashSet<LodKey> = h.lod_jobs().generate.keys().into_iter().collect();
-        assert_eq!(keys, first);
+        assert!(keys.is_superset(&first), "{keys:?}");
+        assert!(
+            (1..coarsest).all(|level| keys.iter().any(|&(l, _)| l == level)),
+            "every finer level got its share: {keys:?}"
+        );
 
         let started = std::time::Instant::now();
         for _ in 0..SETTLE_TICKS {
@@ -3583,45 +3850,38 @@ mod tests {
         panic!("never went quiet");
     }
 
-    /// The tick of each level's first landed mesh, through to quiet.
-    fn first_landings(h: &mut Harness) -> HashMap<u32, usize> {
-        let mut first: HashMap<u32, usize> = HashMap::new();
-        let started = std::time::Instant::now();
-        for tick in 0..SETTLE_TICKS {
-            assert!(started.elapsed() < SETTLE_CEILING, "never went quiet");
-            let (ready, _) = h.lod_tick();
-            for r in ready {
-                first.entry(r.level).or_insert(tick);
-            }
-            if h.lod_quiet() {
-                return first;
-            }
-            std::thread::sleep(std::time::Duration::from_micros(100));
-        }
-        panic!("never went quiet");
+    /// Generate Jobs in flight per level after the first tick, then settles.
+    fn first_tick_jobs(h: &mut Harness) -> [usize; LEVELS as usize] {
+        h.lod_tick();
+        let first = h.generating();
+        h.lod_settle();
+        first
     }
 
-    fn assert_outermost_first(first: &HashMap<u32, usize>) {
-        let coarsest = LEVELS - 1;
+    // Jobs, not landings: level 1 starts in the same tick, so which lands first is a race.
+    fn assert_outermost_first(first: &[usize; LEVELS as usize]) {
+        let coarsest = (LEVELS - 1) as usize;
+        assert!(
+            first[coarsest] > 0,
+            "the outermost level got no Job: {first:?}"
+        );
         for level in 1..coarsest {
             assert!(
-                first[&coarsest] < first[&level],
-                "level {level} landed at tick {}, the outermost at {}",
-                first[&level],
-                first[&coarsest]
+                first[coarsest] >= first[level],
+                "level {level} got more Jobs than the outermost: {first:?}"
             );
         }
     }
 
     #[test]
-    fn from_a_cold_start_and_after_a_teleport_the_outermost_level_lands_first() {
+    fn from_a_cold_start_and_after_a_teleport_the_outermost_level_gets_jobs_first() {
         let mut h = harness_with(lod_settings(), LodBudget::default());
         h.lod_on_private_pool();
-        assert_outermost_first(&first_landings(&mut h));
+        assert_outermost_first(&first_tick_jobs(&mut h));
 
         // Far past `evict` of the coarsest level, so nothing drawn stays.
         h.anchor_at(Vec3::new(3000.0, 0.0, 0.0));
-        assert_outermost_first(&first_landings(&mut h));
+        assert_outermost_first(&first_tick_jobs(&mut h));
     }
 
     #[test]
@@ -5684,6 +5944,7 @@ mod tests {
     mod held;
     mod ores;
     mod saved;
+    mod scheduler;
     mod seams;
     mod structures;
     mod trees;

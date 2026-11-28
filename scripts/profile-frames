@@ -75,19 +75,21 @@ STAGES = ['generate', 'relight', 'mesh']
 
 
 # A stage's flow CSV columns that are not a count of its work by cause.
-STAGE_COUNTERS = ['waiting', 'in_flight', 'run', 'cpu_ms', 'empty']
+STAGE_COUNTERS = ['waiting', 'in_flight', 'run', 'cpu_ms', 'wall_ms', 'empty']
 # The width of the bands entries are grouped in by distance from the Eye.
 FILL_BAND_M = 32
 
 
 def counted(level, header):
     """The counters of `header` that `level` keeps: relight causes at level 0,
-    generate and mesh causes above it, and at level 1 the level-0 Chunks its
-    jobs generated."""
+    generate and mesh causes above it with how the LOD scheduler handed out its
+    generate jobs, and at level 1 the level-0 Chunks its jobs generated."""
     stages = ['relight'] if level == 0 else ['generate', 'mesh']
     names = [name for name in header for stage in stages
              if name.startswith(f'{stage}_') and name[len(stage) + 1:] not in STAGE_COUNTERS]
-    return names + (['children_generated', 'children_in_load', 'jobs_in_load'] if level == 1 else [])
+    scheduled = ['given_holes', 'given_ranked', 'due_ticks', 'starved_ticks'] if level > 0 else []
+    return names + scheduled + (
+        ['children_generated', 'children_in_load', 'jobs_in_load'] if level == 1 else [])
 
 
 def per_chunk(runs):
@@ -140,6 +142,14 @@ def coarse_generated(flow, start, end):
     return None
 
 
+def settled_in(leg, column):
+    """The first row of `leg` at which `column` reads settled after one at which
+    it did not: stats published before a move still read settled."""
+    unsettled = next((i for i, r in enumerate(leg) if r[column] != 'true'), None)
+    return None if unsettled is None else next(
+        (r for r in leg[unsettled:] if r[column] == 'true'), None)
+
+
 def moves(rows, flow):
     """Per fixture move (a jump, or the restart's reopen): how long after its
     first frame streaming settled, the frameless gap before that frame, and
@@ -151,12 +161,12 @@ def moves(rows, flow):
         first = next(i for i, r in enumerate(rows) if int(r['fixture_moves']) == move)
         leg = [r for r in rows[first:] if int(r['fixture_moves']) == move]
         start, end = float(leg[0]['start_s']), float(leg[-1]['end_s'])
-        # Stats published before a jump still read settled.
-        unsettled = next((i for i, r in enumerate(leg) if r['streaming_settled'] != 'true'), None)
-        settled = None if unsettled is None else next(
-            (r for r in leg[unsettled:] if r['streaming_settled'] == 'true'), None)
+        settled = settled_in(leg, 'streaming_settled')
         entry = dict(move=move, settle_s=float(settled['start_s']) - start if settled else None,
                      blank_s=start - float(rows[first - 1]['end_s']) if first else 0.0)
+        if 'streaming_coarse_settled' in leg[0]:
+            coarse = settled_in(leg, 'streaming_coarse_settled')
+            entry['coarse_settle_s'] = float(coarse['start_s']) - start if coarse else None
         if settled and flow:
             entry.update(work(flow, start, float(settled['end_s'])))
         if flow:

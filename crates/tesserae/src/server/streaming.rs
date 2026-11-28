@@ -1401,6 +1401,8 @@ pub mod stats {
         /// generated themselves, those of them inside level 0's load extent, and
         /// the jobs that generated at least one of those.
         pub children: Children,
+        /// Levels above 0 only: how the LOD scheduler handed this level generate jobs.
+        pub scheduled: Scheduled,
     }
 
     #[derive(Default, Clone, Copy, Debug)]
@@ -1414,6 +1416,9 @@ pub mod stats {
         /// Since the World opened: jobs run on a worker, and their worker CPU.
         pub run: u64,
         pub cpu_ms: f64,
+        /// Levels above 0 only, since the World opened: the jobs' wall time on
+        /// their worker, which `cpu_ms` falls short of when a worker waits.
+        pub wall_ms: Option<f64>,
         /// Since the World opened: jobs dispatched by cause, indexed by
         /// [`causes::Cause::index`]: [`causes::SolveCause`] for level 0's relight,
         /// [`causes::LodCause`] for generate and mesh above it.
@@ -1426,6 +1431,32 @@ pub mod stats {
         pub generated: u64,
         pub in_load: u64,
         pub jobs_in_load: u64,
+    }
+
+    /// How the LOD scheduler handed one level generate jobs, since the World
+    /// opened.
+    #[derive(Default, Clone, Copy, Debug)]
+    #[cfg_attr(not(feature = "profiling"), allow(dead_code, reason = "profiler only"))]
+    pub struct Scheduled {
+        /// Jobs given to a hole, coarsest level first, and by priority.
+        pub holes: u64,
+        pub ranked: u64,
+        /// Ticks the level was due, and those of them the limit ran out and it
+        /// got no job, whether or not it had work left.
+        pub due_ticks: u64,
+        pub starved_ticks: u64,
+    }
+
+    /// The LOD scheduler's ticks since the World opened.
+    #[derive(Default, Clone, Copy, Debug)]
+    #[cfg_attr(not(feature = "profiling"), allow(dead_code, reason = "profiler only"))]
+    pub struct LodTicks {
+        pub ticks: u64,
+        /// Ticks that began with a level-0 job in flight, so ran on the busy
+        /// limit.
+        pub busy: u64,
+        /// Generate slots free as the last tick's dispatch began.
+        pub free: usize,
     }
 
     #[derive(Resource, Default, Clone, Debug)]
@@ -1457,6 +1488,13 @@ pub mod stats {
         /// they share the workers with streaming.
         #[cfg_attr(not(feature = "profiling"), allow(dead_code, reason = "profiler only"))]
         pub fluid_run: (u64, f64),
+        /// The LOD scheduler's ticks since the World opened.
+        #[cfg_attr(not(feature = "profiling"), allow(dead_code, reason = "profiler only"))]
+        pub lod_ticks: LodTicks,
+        /// No coarse level has a Chunk waiting to generate or mesh, or a job
+        /// in flight. Level 0's is `settled`.
+        #[cfg_attr(not(feature = "profiling"), allow(dead_code, reason = "profiler only"))]
+        pub coarse_settled: bool,
         /// Level-0 mesh jobs and worker CPU ms that a walk from the Eye
         /// reached, then those it did not, since the World opened. `None`
         /// unless `TESSERAE_PROFILE_VISIBILITY` is set.
@@ -1545,6 +1583,7 @@ pub mod stats {
         lod_store: Res<lod::LodStore>,
         lod_state: Res<lod::LodState>,
         lod_jobs: Res<lod::LodJobs>,
+        lod_generators: Option<Res<lod::LodGenerators>>,
         fluids: Option<Res<crate::server::fluids::FluidSim>>,
         player: Query<&Player>,
         log: Option<ResMut<EntryLog>>,
@@ -1593,6 +1632,7 @@ pub mod stats {
                     in_flight: jobs.generate.in_flight(),
                     run: generated.0,
                     cpu_ms: generated.1,
+                    wall_ms: None,
                     causes: [0; causes::CAUSES],
                 },
                 relight: StageFlow {
@@ -1600,6 +1640,7 @@ pub mod stats {
                     in_flight: jobs.relight.in_flight(),
                     run: relit.0,
                     cpu_ms: relit.1,
+                    wall_ms: None,
                     causes: meshes.solves.all(),
                 },
                 mesh: StageFlow {
@@ -1613,11 +1654,13 @@ pub mod stats {
                     in_flight: jobs.mesh.in_flight(),
                     run: meshed.0,
                     cpu_ms: meshed.1,
+                    wall_ms: None,
                     causes: [0; causes::CAUSES],
                 },
             },
             empty_meshes: 0,
             children: Children::default(),
+            scheduled: Scheduled::default(),
         };
         let mut levels = vec![LevelStats {
             held: store.coords().count(),
@@ -1648,6 +1691,7 @@ pub mod stats {
             let rings = LevelRings::new(*settings, world.cell_size(), level);
             let anchor = eye.map(|eye| world.chunk_at_level(eye, level));
             let [generate_cpu, mesh_cpu] = lod_jobs.times.cpu_ms(level);
+            let [generate_wall, mesh_wall] = lod_jobs.times.wall_ms(level);
             let [generated, meshed] = lod_state.causes(level);
             let flow = Flow {
                 stages: Stages {
@@ -1667,6 +1711,7 @@ pub mod stats {
                         in_flight: lod_in_flight(&lod_generating, level),
                         run: lod_jobs.times.generate_cost(level).jobs,
                         cpu_ms: generate_cpu,
+                        wall_ms: Some(generate_wall),
                         causes: generated,
                     },
                     relight: StageFlow::default(),
@@ -1677,6 +1722,7 @@ pub mod stats {
                         in_flight: lod_in_flight(&lod_meshing, level),
                         run: lod_jobs.times.mesh_cost(level).jobs,
                         cpu_ms: mesh_cpu,
+                        wall_ms: Some(mesh_wall),
                         causes: meshed,
                     },
                 },
@@ -1686,6 +1732,7 @@ pub mod stats {
                 } else {
                     Children::default()
                 },
+                scheduled: lod_state.scheduled(level),
             };
             LevelStats {
                 flow,
@@ -1717,6 +1764,19 @@ pub mod stats {
             },
             levels,
             fluid_run: fluids.map_or((0, 0.0), |f| f.jobs_run()),
+            lod_ticks: lod_state.ticks(),
+            coarse_settled: eye.is_some_and(|eye| {
+                lod::coarse_settled(
+                    &lod_store,
+                    &lod_state,
+                    &lod_jobs,
+                    &meshes,
+                    &world,
+                    &settings,
+                    lod_generators.as_ref().map_or(1, |g| g.levels()),
+                    eye,
+                )
+            }),
             mesh_reach: meshes.reach.on.then(|| meshes.reach.totals()),
             entered,
         };
