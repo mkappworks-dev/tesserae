@@ -17,7 +17,8 @@ coarse settled flag's time.
 
 ## Acceptance
 
-- [ ] Levels 2 to 4 shown within 27 s of the jump on 8 runs of 8.
+- [ ] Levels 2 to 4 shown no later than `main`, and no slow run, on 8 runs
+      of 8.
 - [ ] Level 0's settle time not worse than `main` beyond noise.
 - [ ] The spec's Acceptance ticked from these results.
 

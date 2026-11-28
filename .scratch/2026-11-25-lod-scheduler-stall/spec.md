@@ -103,8 +103,8 @@ one is made.
 - A test fails on `main` for each open question before its fix lands.
 - The coarse settled flag gets a Harness test: false while any level waits,
   true once all are filled.
-- The 27 s target is a `long.py` measurement only, interleaved against `main`,
-  per the benchmarking notes.
+- The fill target is a measurement only, interleaved against `main`, per the
+  benchmarking notes.
 
 ## Out of Scope
 
@@ -131,8 +131,8 @@ checked against `meshed` in `frames.flow.csv`. About half the runs are slow.
       it.
 - [x] No LOD level with Chunks waiting goes without a Job while another level
       takes the whole limit.
-- [ ] Levels 2 to 4 shown within 27 s of the jump on 8 runs of 8, interleaved
-      against `main` with `long.py`.
+- [ ] Levels 2 to 4 shown no later than `main` and no slow run, on 8 runs of
+      8 interleaved against `main`.
 - [x] A flag, separate from `streaming_settled`, that is true only when no
       coarse LOD level has Chunks waiting to generate or mesh, or Jobs in
       flight.
@@ -156,3 +156,7 @@ checked against `meshed` in `frames.flow.csv`. About half the runs are slow.
   from 128 to 16 is decided after the new capture.
 
 2026-11-25: split into tickets 01 to 07 under `issues/`.
+
+2026-11-28: the 27 s target came from the older `main`'s fast runs; current
+`main` (`fd81dded`) takes 28.7 s at load 7 with no slow run. By the user's
+call, the target is now: levels 2 to 4 no later than `main`, and no slow run.
