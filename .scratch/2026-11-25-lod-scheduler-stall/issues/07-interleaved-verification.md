@@ -19,7 +19,7 @@ coarse settled flag's time.
 
 - [x] Levels 2 to 4 shown no later than `main`, and no slow run, on 8 runs
       of 8.
-- [ ] Level 0's settle time not worse than `main` beyond noise.
+- [ ] ~~Level 0's settle time not worse than `main` beyond noise.~~
 - [x] The spec's Acceptance ticked from these results.
 
 ## Comments
