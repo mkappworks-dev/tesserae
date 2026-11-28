@@ -1365,6 +1365,8 @@ pub mod stats {
         pub mesh: lod::measure::MeshSize,
         /// Mean job time to generate, and to mesh, a Chunk of this level.
         pub generate: lod::measure::JobCost,
+        /// `generate` over the jobs whose Chunk came out uniform.
+        pub generate_uniform: lod::measure::JobCost,
         pub mesh_job: lod::measure::JobCost,
         #[cfg_attr(not(feature = "profiling"), allow(dead_code, reason = "profiler only"))]
         pub flow: Flow,
@@ -1743,6 +1745,7 @@ pub mod stats {
                 non_uniform: lod_store.non_uniform(level),
                 mesh: lod_state.mesh_sizes(level),
                 generate: lod_jobs.times.generate_cost(level),
+                generate_uniform: lod_jobs.times.uniform_generate_cost(level),
                 mesh_job: lod_jobs.times.mesh_cost(level),
             }
         }));

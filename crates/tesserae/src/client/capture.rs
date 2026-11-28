@@ -107,7 +107,14 @@ struct FrameLog {
 }
 
 impl FrameLog {
-    fn record(&mut self, elapsed_s: f32, delta_s: f32, settled: bool, fly_for_s: f32) {
+    fn record(
+        &mut self,
+        elapsed_s: f32,
+        delta_s: f32,
+        settled: bool,
+        fly_for_s: f32,
+        timeout_s: f32,
+    ) {
         // Classified before the fill is allowed to end, so the frame that
         // finished it still counts as part of it.
         if elapsed_s >= SETTLES_AFTER_S {
@@ -117,7 +124,7 @@ impl FrameLog {
                 Some(_) => {}
             }
         }
-        if self.fill_ended_s.is_none() && (settled || elapsed_s >= FILL_TIMEOUT_S) {
+        if self.fill_ended_s.is_none() && (settled || elapsed_s >= timeout_s) {
             self.fill_ended_s = Some(elapsed_s);
             self.settled = settled;
         }
@@ -895,11 +902,14 @@ fn watch_frames(
     capture.frames.note_levels(elapsed_s, &stats.levels);
     capture.frames.note_settled(elapsed_s, stats.settled);
     let may_fly = elapsed_s >= capture.fly_after_s;
+    // A later earliest flight waits out a coarse fill longer than the timeout.
+    let timeout_s = FILL_TIMEOUT_S.max(capture.fly_after_s);
     capture.frames.record(
         elapsed_s,
         time.delta_secs(),
         stats.settled && may_fly,
         fly_for_s,
+        timeout_s,
     );
 }
 
@@ -1301,8 +1311,8 @@ fn log_levels(
         if level > 0 {
             info!(
                 "capture_lod_cost level={level} non_uniform={} meshes={} non_empty={} quads={} \
-                 bytes={} gen_us={:.0} gen_max_us={:.0} gen_jobs={} mesh_us={:.0} \
-                 mesh_max_us={:.0} mesh_jobs={}",
+                 bytes={} gen_us={:.0} gen_max_us={:.0} gen_jobs={} gen_uniform_us={:.0} \
+                 gen_uniform_jobs={} mesh_us={:.0} mesh_max_us={:.0} mesh_jobs={}",
                 s.non_uniform,
                 s.mesh.meshes,
                 s.mesh.non_empty,
@@ -1311,6 +1321,8 @@ fn log_levels(
                 s.generate.mean_us,
                 s.generate.longest_us,
                 s.generate.jobs,
+                s.generate_uniform.mean_us,
+                s.generate_uniform.jobs,
                 s.mesh_job.mean_us,
                 s.mesh_job.longest_us,
                 s.mesh_job.jobs,
@@ -1395,15 +1407,15 @@ mod tests {
     fn frames_before_the_fill_and_during_flight_are_kept_apart() {
         let mut log = FrameLog::default();
         // Startup is ignored, then the fill's worst frame, then the fill ends.
-        log.record(0.5, 0.200, false, 6.0);
-        log.record(1.6, 0.040, false, 6.0);
-        log.record(1.7, 0.010, false, 6.0);
-        log.record(2.0, 0.009, true, 6.0);
+        log.record(0.5, 0.200, false, 6.0, FILL_TIMEOUT_S);
+        log.record(1.6, 0.040, false, 6.0, FILL_TIMEOUT_S);
+        log.record(1.7, 0.010, false, 6.0, FILL_TIMEOUT_S);
+        log.record(2.0, 0.009, true, 6.0, FILL_TIMEOUT_S);
         // The Server unsettling again during flight does not reopen the fill.
-        log.record(3.0, 0.020, false, 6.0);
-        log.record(4.0, 0.010, true, 6.0);
+        log.record(3.0, 0.020, false, 6.0, FILL_TIMEOUT_S);
+        log.record(4.0, 0.010, true, 6.0, FILL_TIMEOUT_S);
         // After the flight, frames are not flight.
-        log.record(8.5, 0.500, true, 6.0);
+        log.record(8.5, 0.500, true, 6.0, FILL_TIMEOUT_S);
 
         assert_eq!(log.fill_ended_s, Some(2.0));
         assert!(log.settled);
@@ -1481,7 +1493,7 @@ mod tests {
     fn the_camera_flies_only_between_the_fill_and_the_end_of_the_flight() {
         let mut log = FrameLog::default();
         assert!(!log.flying(1.0, 6.0));
-        log.record(2.0, 0.01, true, 6.0);
+        log.record(2.0, 0.01, true, 6.0, FILL_TIMEOUT_S);
         assert!(!log.flying(2.0, 6.0));
         assert!(log.flying(2.1, 6.0));
         assert!(log.flying(8.0, 6.0));
@@ -1491,11 +1503,11 @@ mod tests {
     #[test]
     fn a_fill_that_never_settles_times_out_and_is_not_reported_as_settled() {
         let mut log = FrameLog::default();
-        log.record(2.0, 0.030, false, 6.0);
+        log.record(2.0, 0.030, false, 6.0, FILL_TIMEOUT_S);
         assert_eq!(log.fill_ended_s, None);
         assert!(log.flight_summary().is_none());
 
-        log.record(FILL_TIMEOUT_S, 0.030, false, 6.0);
+        log.record(FILL_TIMEOUT_S, 0.030, false, 6.0, FILL_TIMEOUT_S);
         assert_eq!(log.fill_ended_s, Some(FILL_TIMEOUT_S));
         assert!(!log.settled);
     }

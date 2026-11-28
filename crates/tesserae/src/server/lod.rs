@@ -651,6 +651,7 @@ pub(in crate::server) mod measure {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
     use std::time::Instant;
 
+    use tesserae_core::lod::Coarse;
     use tesserae_core::{ChunkMesh, MeshLayer};
 
     use crate::server::lod_rings::MAX_LEVELS;
@@ -702,6 +703,9 @@ pub(in crate::server) mod measure {
         longest_nanos: AtomicU64,
         /// Mesh jobs only: those whose mesh was empty.
         empty: AtomicU64,
+        /// Generate jobs only: those whose Chunk came out uniform, and their wall time.
+        uniform_jobs: AtomicU64,
+        uniform_nanos: AtomicU64,
     }
 
     /// Summed on the workers, so the wait in the queue is left out.
@@ -716,8 +720,28 @@ pub(in crate::server) mod measure {
     }
 
     impl JobTimes {
-        pub fn generated<T>(&self, level: u32, work: impl FnOnce() -> T) -> T {
-            self.time(level, 0, work)
+        pub fn generated(&self, level: u32, work: impl FnOnce() -> Coarse) -> Coarse {
+            let started = Instant::now();
+            let coarse = self.time(level, 0, work);
+            if crate::cost::collecting() && coarse.chunk.uniform().is_some() {
+                let spent = &self.0[level as usize][0];
+                spent.uniform_jobs.fetch_add(1, Relaxed);
+                spent
+                    .uniform_nanos
+                    .fetch_add(started.elapsed().as_nanos() as u64, Relaxed);
+            }
+            coarse
+        }
+
+        /// What [`Self::generate_cost`] is over the jobs whose Chunk came out uniform.
+        pub fn uniform_generate_cost(&self, level: u32) -> JobCost {
+            let spent = &self.0[level as usize][0];
+            let jobs = spent.uniform_jobs.load(Relaxed);
+            JobCost {
+                mean_us: spent.uniform_nanos.load(Relaxed) as f32 / 1e3 / jobs.max(1) as f32,
+                longest_us: 0.0,
+                jobs,
+            }
         }
 
         pub fn meshed(&self, level: u32, work: impl FnOnce() -> ChunkMesh) -> ChunkMesh {
@@ -790,7 +814,11 @@ pub(in crate::server) mod measure {
     pub struct JobTimes;
 
     impl JobTimes {
-        pub fn generated<T>(&self, _level: u32, work: impl FnOnce() -> T) -> T {
+        pub fn generated(
+            &self,
+            _level: u32,
+            work: impl FnOnce() -> tesserae_core::lod::Coarse,
+        ) -> tesserae_core::lod::Coarse {
             work()
         }
 
