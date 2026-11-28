@@ -1,6 +1,6 @@
 # 05: Level-1 Jobs run at the CPU's rate
 
-Status: ready-for-agent
+Status: wontfix
 
 Blocked by: 01
 
@@ -50,3 +50,7 @@ runs, in `/tmp/lod-stall/fix05-*` and `fix05ps-*`:
   it. Ticket 07's interleaved runs answer that.
 - Levels 2 to 4 no longer finish together. Level 2 finishes last, 27.5 to
   30.3 s after the jump: above the 27 s target on all eight runs.
+
+2026-11-28: `wontfix`, by the user's call: the slow mode is runnable workers
+kept off a core, nothing in the LOD scheduler waits, and the branch did not
+show it. Reopen if ticket 07 shows slow runs on the branch.
