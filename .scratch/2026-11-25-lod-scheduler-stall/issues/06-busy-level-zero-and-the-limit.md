@@ -1,6 +1,6 @@
 # 06: What level 0 being busy means for the limit
 
-Status: needs-info
+Status: wontfix
 
 Blocked by: 01
 
@@ -21,3 +21,9 @@ generate Jobs, or some other test, should count as busy.
       `wontfix` with the reason.
 
 ## Comments
+
+2026-11-28: `wontfix`, by the user's call. Runs 1 and 2 spent the most ticks on
+the busy limit (67 to 68% against 54 to 62%), but they were worst because the
+holes pass took every slot, not because of the limit itself. With tickets 03
+and 04, level 1 gets slots on the busy limit too. Reopen only if ticket 07
+misses the 27 s target while the workers are idle.

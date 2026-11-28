@@ -1,6 +1,6 @@
 # 01: LOD scheduler counters and a new capture
 
-Status: ready-for-agent
+Status: done
 
 Blocked by: none
 
@@ -33,7 +33,7 @@ whether the spec's likely answer held.
 - [x] Eight `main` runs captured; slow and fast runs named.
 - [x] Both open questions answered in Comments from the data, or a named
       counter that is still missing.
-- [ ] Tickets 05 and 06 updated from the findings and moved out of
+- [x] Tickets 05 and 06 updated from the findings and moved out of
       `needs-info`, or set to `wontfix` with the reason.
 
 ## Comments
@@ -79,3 +79,6 @@ the workers in a slow run is what would show it.
 2026-11-28: the frame-profiling script's tests now read the scheduler counts,
 `wall_ms` and `coarse_settle_s`. Left: tickets 05 and 06, which wait on the
 user's call.
+
+2026-11-28: done. Ticket 05 moved to `ready-for-agent` with a trace as its
+first step; ticket 06 set to `wontfix`.
