@@ -22,3 +22,29 @@ coarse settled flag's time.
 - [ ] The spec's Acceptance ticked from these results.
 
 ## Comments
+
+2026-11-28: eight rounds, `main` (`fd81dded`) and the branch (`5d4a4434`)
+taking turns, the starting side rotated each round, host load 6 to 9 with one
+other cargo running, in `/tmp/lod-stall/v07-*`. Seconds after the jump, from
+the game's `shown_s`; the coarse flag exists on the branch only:
+
+| Round | `main` L2 / L3 / L4 | Branch L2 / L3 / L4 | `main` L0 settle | Branch L0 settle | Branch coarse flag |
+| ----- | ------------------- | ------------------- | ---------------- | ---------------- | ------------------ |
+| 1     | 28.5 / 28.5 / 30.3  | 31.3 / 30.0 / 27.9  | 4.0              | 4.2              | 33.1               |
+| 2     | 28.0 / 28.1 / 29.7  | 31.5 / 29.4 / 28.8  | 4.1              | 4.5              | 33.3               |
+| 3     | 27.5 / 27.5 / 29.1  | 28.2 / 27.2 / 25.6  | 3.7              | 3.9              | 30.1               |
+| 4     | 26.5 / 26.7 / 28.3  | 27.9 / 26.1 / 24.8  | 3.5              | 3.9              | 29.5               |
+| 5     | 26.4 / 26.5 / 28.0  | 27.1 / 24.7 / 24.2  | 3.7              | 3.6              | 28.8               |
+| 6     | 25.8 / 25.8 / 27.3  | 26.9 / 24.8 / 23.2  | 3.5              | 3.8              | 28.5               |
+| 7     | 26.4 / 26.5 / 28.1  | 28.5 / 27.0 / 25.4  | 3.7              | 4.0              | 30.2               |
+| 8     | 27.4 / 27.6 / 29.4  | 30.0 / 28.5 / 26.4  | 3.8              | 4.1              | 31.8               |
+
+- Levels 2 to 4 within 27 s: `main` 0 of 8, the branch 1 of 8. Medians 28.7 s
+  and 28.4 s: no gain.
+- No slow run on either side. The slow mode of ticket 01 did not show on
+  `fd81dded` at this load, so these runs cannot show the fix removes it.
+- The branch shows levels 3 and 4 1 to 3 s sooner and level 2 1 to 3 s later.
+  Level 2 is now always last.
+- Level 0 settles later on the branch in 7 rounds of 8: median 4.0 s against
+  3.7 s. That is beyond noise, so this ticket's second item fails.
+- Not done: both measured items fail.
