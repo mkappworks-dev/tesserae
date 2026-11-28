@@ -87,6 +87,11 @@ are dropped.
 - **Q13. Keeping coarse levels (02)** is `ready-for-human`, after 05 and 06:
   a return costs the whole fill again, which neither fixes. It needs the
   ADR-0011 amendment and its disk cost measured first.
+- **Q14. Of 06's proposals, A first:** keep laid-out Settlements across
+  coarse jobs (07), measured before B or C is decided.
+- **Q15. 512 Settlements kept** by the coarse placement generator, about
+  50 MB, not all of them (136 MB on the spec's World) and not a smaller
+  Settlement first.
 
 ## Out of scope
 

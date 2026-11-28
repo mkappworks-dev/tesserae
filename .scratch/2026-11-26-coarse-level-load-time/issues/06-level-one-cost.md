@@ -1,6 +1,6 @@
 # 06: Find where level 1's generate time goes
 
-Status: ready-for-agent
+Status: done
 
 Spec: [Coarse-level load time](../spec.md).
 
@@ -56,3 +56,6 @@ Proposed, none built:
 - C: at levels 2 and up, test a canopy column against Settlements only
   where a founding's bounds reach it. Nothing changes on screen if the
   bounds hold every layout; to check against A first.
+
+2026-11-28: the user picked A, built as 07 (spec, Q14). B and C wait on what
+07 leaves: level 1, unchanged by A, is still about 40% of the fill.
