@@ -37,18 +37,19 @@ Read from source:
 
 Measure first: what binds the coarse fill (the caps, the CPU, or the order)
 and the time to each level shown, opening a new World with the seed above at
-High and returning to it. Then send each level's surface band before its sky and
-rock, across levels, and make a Chunk the bounds prove uniform without a job.
-Keeping the coarse levels with the World waits on those results.
+High and returning to it. Ticket 03 found the workers bind: 170 to 200 s of
+generate time on 3 threads, 42% of it level 1, 9% uniform Chunks. So the
+work is the pool's size (05) and level 1's cost (06), then keeping the coarse
+levels with the World (02). Reordering (01) and skipping uniform jobs (04)
+are dropped.
 
 ## Decisions
 
 - **Q1. Shown** is, per level, the first frame with no fill hole in the view
   (`fill_holes`), the capture's per-level shown time, and `coarse_settle_s`
-  for the whole fill. `profiling`
-  release build, `TESSERAE_QUALITY=high`, interleaved CPU-time A/B against
-  `main`, at least 5 pairs, under host load as it is; one wall-clock run is
-  never evidence.
+  for the whole fill. `profiling` release build, `TESSERAE_QUALITY=high`,
+  interleaved CPU-time A/B against `main`, at least 5 pairs, under host load
+  as it is; one wall-clock run is never evidence.
 - **Q2. Target:** the ground of levels 1 to 4 drawn within 5 s of level 0
   settling at High on the M5; trees may follow. Level 0's settle no worse
   than noise.
@@ -73,6 +74,19 @@ Keeping the coarse levels with the World waits on those results.
   under `/tmp/coarse-load/`; the user's saved Worlds are never written. Coarse
   levels from level 2 out read the generator alone, so a new World matches
   the user's there.
+- **Q10. 01 and 04 are `wontfix`:** uniform Chunks are 9% of the generate
+  time, and the ground holds the other 90%, so neither order nor a skip
+  moves the fill much (03).
+- **Q11. The async pool's size** is ticket 05: 4, 5 and 6 threads in a
+  presented window, with what costs the frame; the user picks the count.
+  Six threads offscreen: levels 2 to 4 at 40 to 45 s against 60 to 77, the
+  frame's median 6 to 11 ms.
+- **Q12. Level 1's cost** is ticket 06: where its 17 ms per Chunk goes,
+  profiled before a fix is chosen. Columns, as from level 3, are not a
+  given: level 1 stands near enough for caves to show.
+- **Q13. Keeping coarse levels (02)** is `ready-for-human`, after 05 and 06:
+  a return costs the whole fill again, which neither fixes. It needs the
+  ADR-0011 amendment and its disk cost measured first.
 
 ## Out of scope
 

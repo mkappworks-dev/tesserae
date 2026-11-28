@@ -1,6 +1,6 @@
 # 01: Generate each coarse level's surface band first
 
-Status: ready-for-agent
+Status: wontfix
 
 Blocked by: 03
 
@@ -37,3 +37,6 @@ rock could show most of the landscape in about a quarter of the time.
   settle no worse than noise.
 
 ## Comments
+
+2026-11-28: 03 measured the ground at about 90% of the generate time, so it
+would wait for almost all of it anyway (spec, Q10).

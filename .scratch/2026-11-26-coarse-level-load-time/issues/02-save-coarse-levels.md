@@ -1,8 +1,8 @@
 # 02: Keep the coarse levels with the World
 
-Status: needs-info
+Status: ready-for-human
 
-Blocked by: 01, 04
+Blocked by: 05, 06
 
 Spec: [Coarse-level load time](../spec.md).
 
@@ -30,3 +30,7 @@ version and Mod set, safe to delete, with a new ADR that amends ADR-0011.
 Its disk cost per World is measured before that call.
 
 ## Comments
+
+2026-11-28: 03 measured a return at 58 to 74 s, as long as a new World, and
+170 to 200 s of generate time per load; neither 05 nor 06 removes that
+(spec, Q13). The ADR-0011 amendment is the user's call.

@@ -1,6 +1,6 @@
 # 04: Make a known-uniform coarse Chunk without a job
 
-Status: ready-for-agent
+Status: wontfix
 
 Blocked by: 03
 
@@ -22,3 +22,6 @@ Dropped if 03 shows the caps do not bind.
 - Time to each level shown, A/B against `main` per the spec, Q1.
 
 ## Comments
+
+2026-11-28: 03 measured uniform Chunks at about 9% of the generate time: 18
+to 20% of level 1's, 7 to 10% of level 2's, none above (spec, Q10).
