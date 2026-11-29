@@ -102,6 +102,12 @@ are dropped.
   2560x1440, with the screen unlocked.
 - **Q19. 5 async threads:** half the cores, at most 5. The fill at High ends
   21% sooner for 0.4 ms of frame median; 6 cost 4 ms and a lasting p99.
+- **Q20 to Q22. 08 makes two searches cheaper, the picture unchanged:**
+  the bridge search (`crossing`) asks each column's drainage once, not about
+  six times, then canopy cover lays a Settlement out only where a column is
+  inside its outline (06's C). Each with a bit-identical test and its own
+  A/B. Skipping bridges or clearing whole outlines on the coarse levels
+  waits on those numbers and before/after captures.
 
 ## Out of scope
 
