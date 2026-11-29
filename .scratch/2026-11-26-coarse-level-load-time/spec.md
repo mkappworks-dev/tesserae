@@ -108,6 +108,8 @@ are dropped.
   inside its outline (06's C). Each with a bit-identical test and its own
   A/B. Skipping bridges or clearing whole outlines on the coarse levels
   waits on those numbers and before/after captures.
+- **Q23. Canopy cover's outline check is dropped:** within noise over five
+  rounds (08), so it is not worth its code.
 
 ## Out of scope
 

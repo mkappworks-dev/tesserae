@@ -1,6 +1,6 @@
 # 08: Ask each level-0 column's surface once per level-1 job
 
-Status: ready-for-agent
+Status: done
 
 Blocked by: 05
 
@@ -74,3 +74,27 @@ taking turns, host load 5 to 11, in `/tmp/coarse-load/s08a`:
 - Test: `keeping_a_searchs_columns_changes_no_bridge`, every bridge cell of
   a river World at 1 m and 0.5 m searched with each column kept and asked
   afresh.
+
+2026-11-29: the second, canopy cover laying out only the Settlements near a
+column it asks rather than near the box round them, five rounds against
+`eabaccf7`, in `/tmp/coarse-load/s08b`: levels 2 to 4 shown at 36.6 s
+against 37.0, level 0 settled at 4.3 against 4.1, the frame alike. Within
+noise: a coarse Chunk's covered columns lie densely over its box, so almost
+every Settlement near the box is near a column too. The user dropped it
+(Q23); what would move it is keeping more Settlements, which Q15 declined.
+
+2026-11-29: the second place (Q17), a dense forest at 320, -1152 with the
+spawn's Settlement 540 m off, the spec's seed at High, three rounds each,
+offscreen, `profiling` and `dev` builds for the spawn, in
+`/tmp/coarse-load/s17`:
+
+| Side                   | Levels 2-4 shown | Level 0 settled | Frame, 10-40 s |
+| ---------------------- | ---------------- | --------------- | -------------- |
+| `a9b8da01`, 5 threads  | 45.5 - 46.5      | 8.3 - 9.3       | 5.9 / 14.8 ms  |
+| `eabaccf7`, 3 threads  | 46.9 - 50.5      | 6.2 - 6.4       | 5.3 / 14.1 ms  |
+| `eabaccf7`, 5 threads  | 34.0 - 35.8      | 4.7 - 4.9       | 6.2 / 15.8 ms  |
+
+- Both hold there: the bridge search change ends the fill 25% sooner and
+  settles level 0 3.7 s sooner; 5 threads against 3, 27% sooner.
+- The frame median is 0.3 ms over the commit before while the fill runs;
+  after it, 4.5 ms on every side.
