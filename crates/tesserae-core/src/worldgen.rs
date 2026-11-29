@@ -1268,6 +1268,90 @@ thread_local! {
     static LAST_CELL: RefCell<LastCell> = const { RefCell::new(None) };
 }
 
+/// Where [`Worldgen::surface_height_by`] reads the raw columns it reconciles: a point's own, and
+/// its neighbours' water level and ground.
+pub(super) trait RawColumns {
+    fn own(&mut self, p: [f32; 2]) -> (f32, Option<f32>);
+    fn level_m(&mut self, p: [f32; 2]) -> Option<f32>;
+    fn ground_m(&mut self, p: [f32; 2]) -> f32;
+}
+
+/// Every column asked of the generator afresh.
+struct Asked<'a>(&'a Worldgen);
+
+impl RawColumns for Asked<'_> {
+    fn own(&mut self, [x_m, z_m]: [f32; 2]) -> (f32, Option<f32>) {
+        self.0.raw_column(x_m, z_m)
+    }
+
+    fn level_m(&mut self, [x_m, z_m]: [f32; 2]) -> Option<f32> {
+        self.0.water_level_m(x_m, z_m)
+    }
+
+    fn ground_m(&mut self, [x_m, z_m]: [f32; 2]) -> f32 {
+        self.0.terrain.height_m(x_m, z_m)
+    }
+}
+
+/// Each raw column's water level and ground asked once, by its point's bits: a search over a
+/// patch of ground asks every column again as each of its four neighbours' neighbour. A
+/// neighbour's ground is asked only where its water could stand over the column, as [`Asked`]
+/// does, since below 1 m a point's neighbours are off the search's metre lattice and seldom its
+/// own points. `Terrain::column` gives the level and ground bit for bit as asked apart.
+pub(super) struct KeptColumns<'a> {
+    worldgen: &'a Worldgen,
+    kept: HashMap<[u32; 2], Kept>,
+}
+
+/// What [`KeptColumns`] has asked of one column so far.
+#[derive(Default)]
+struct Kept {
+    ground_m: Option<f32>,
+    level_m: Option<Option<f32>>,
+}
+
+impl<'a> KeptColumns<'a> {
+    pub(super) fn new(worldgen: &'a Worldgen) -> Self {
+        KeptColumns {
+            worldgen,
+            kept: HashMap::new(),
+        }
+    }
+}
+
+impl RawColumns for KeptColumns<'_> {
+    fn own(&mut self, [x_m, z_m]: [f32; 2]) -> (f32, Option<f32>) {
+        let kept = self.kept.entry([x_m.to_bits(), z_m.to_bits()]).or_default();
+        if let Kept {
+            ground_m: Some(ground_m),
+            level_m: Some(level_m),
+        } = *kept
+        {
+            return (ground_m, level_m);
+        }
+        let (ground_m, level_m) = self.worldgen.raw_column(x_m, z_m);
+        *kept = Kept {
+            ground_m: Some(ground_m),
+            level_m: Some(level_m),
+        };
+        (ground_m, level_m)
+    }
+
+    fn level_m(&mut self, [x_m, z_m]: [f32; 2]) -> Option<f32> {
+        let kept = self.kept.entry([x_m.to_bits(), z_m.to_bits()]).or_default();
+        *kept
+            .level_m
+            .get_or_insert_with(|| self.worldgen.water_level_m(x_m, z_m))
+    }
+
+    fn ground_m(&mut self, [x_m, z_m]: [f32; 2]) -> f32 {
+        let kept = self.kept.entry([x_m.to_bits(), z_m.to_bits()]).or_default();
+        *kept
+            .ground_m
+            .get_or_insert_with(|| self.worldgen.terrain.height_m(x_m, z_m))
+    }
+}
+
 impl Worldgen {
     pub fn new(seed: u64, voxel_size: f32, params: WorldgenParams) -> Self {
         debug_assert!(voxel_size > 0.0, "a Voxel has an edge length");
@@ -1363,6 +1447,14 @@ impl Worldgen {
         self.plants = Arc::new(CellMap::new(MAX_PLANT_CELLS.max(column_cells)));
         self.fields = Arc::new(CellMap::new(MAX_FIELD_CELLS));
         self.layouts = Arc::default();
+        self
+    }
+
+    /// This generator keeping up to `kept` laid-out Settlements, about 195 KB each, in place
+    /// of 32; it starts them afresh, as [`Self::with_own_caches`] does. What it answers is
+    /// unchanged.
+    pub fn keeping_settlements(mut self, kept: usize) -> Self {
+        self.layouts = Arc::new(layouts::Layouts::keeping(kept));
         self
     }
 
@@ -1841,24 +1933,30 @@ impl Worldgen {
         }
     }
 
-    /// [`Self::contained_m`] at a point, its neighbours a Voxel away along each axis, reading their
-    /// ground only where their water could stand above this column's top.
-    fn contained_at_m(&self, [x_m, z_m]: [f32; 2], around: [[f32; 2]; 4]) -> f32 {
-        self.contained_of(self.raw_column(x_m, z_m), around)
+    /// [`Self::contained_m`] of a column whose raw ground and water level are `own`, its
+    /// neighbours `around` a Voxel away along each axis, reading their ground only where their
+    /// water could stand above this column's top.
+    fn contained_of(&self, own: (f32, Option<f32>), around: [[f32; 2]; 4]) -> f32 {
+        self.contained_by(own, around, &mut Asked(self))
     }
 
-    /// [`Self::contained_at_m`] of a column whose raw ground and water level are `own`.
-    fn contained_of(&self, own: (f32, Option<f32>), around: [[f32; 2]; 4]) -> f32 {
+    /// [`Self::contained_of`], reading the neighbours through `columns`.
+    fn contained_by(
+        &self,
+        own: (f32, Option<f32>),
+        around: [[f32; 2]; 4],
+        columns: &mut impl RawColumns,
+    ) -> f32 {
         let reach =
             self.water_top(own)
                 .unwrap_or(i32::MIN)
                 .max(top_index(own.0, 0.0, self.voxel_size));
-        let around = around.map(|[x_m, z_m]| {
-            let level_m = self.water_level_m(x_m, z_m);
+        let around = around.map(|p| {
+            let level_m = columns.level_m(p);
             if level_m.is_none_or(|l| self.level_top(l) <= reach) {
                 (own.0, None)
             } else {
-                (self.terrain.height_m(x_m, z_m), level_m)
+                (columns.ground_m(p), level_m)
             }
         });
         self.contained_m(own, around)
@@ -2049,12 +2147,25 @@ impl Worldgen {
     /// The metre height of the surface over a point on the ground plane: that of the Voxel column
     /// nearest it, with its water contained: what every Chunk stands on.
     pub fn surface_height_m(&self, x_m: f32, z_m: f32) -> f32 {
+        self.surface_height_by([x_m, z_m], &mut Asked(self))
+    }
+
+    /// [`Self::surface_height_m`], bit for bit, reading the columns it asks through `columns`.
+    pub(super) fn surface_height_by(
+        &self,
+        [x_m, z_m]: [f32; 2],
+        columns: &mut impl RawColumns,
+    ) -> f32 {
+        let contained_at_m = |columns: &mut _, around| {
+            let own = RawColumns::own(columns, [x_m, z_m]);
+            self.contained_by(own, around, columns)
+        };
         // A Chunk asks at its columns' corners, the column cache's lattice; anything else asks its
         // own point and the points a Voxel from it.
         let Some([gx, gz]) = self.on_lattice([x_m, z_m]) else {
             let size = self.voxel_size;
-            return self.contained_at_m(
-                [x_m, z_m],
+            return contained_at_m(
+                columns,
                 CARDINALS.map(|(dx, dz, _)| [x_m + dx as f32 * size, z_m + dz as f32 * size]),
             );
         };
@@ -2069,8 +2180,8 @@ impl Worldgen {
             );
             return s.surface_m[surface_index(x, z)];
         }
-        self.contained_at_m(
-            [x_m, z_m],
+        contained_at_m(
+            columns,
             CARDINALS.map(|(dx, dz, _)| [self.global_m(gx + dx), self.global_m(gz + dz)]),
         )
     }

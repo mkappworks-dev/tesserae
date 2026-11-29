@@ -69,6 +69,11 @@ pub(super) struct StructurePass {
 }
 
 impl StructurePass {
+    #[cfg(test)]
+    pub(super) fn rows(&self) -> &[Row] {
+        &self.rows
+    }
+
     pub(super) fn new(
         params: &WorldgenParams,
         voxel_size: f32,

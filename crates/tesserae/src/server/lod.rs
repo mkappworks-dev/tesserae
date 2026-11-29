@@ -151,6 +151,12 @@ const IDLE_SCALE: usize = 8;
 /// no cave from above that far out, and it costs a thirtieth of the job.
 const COLUMNS_FROM: u32 = 3;
 
+/// Laid-out Settlements the coarse placement generator keeps, about 50 MB. Every coarse level
+/// asks for the Settlements under it, so with level 0's 32 a High fill laid each out about three
+/// times; this fills it 13% sooner. Keeping all of them, about 700 at High, would cost 136 MB
+/// (ticket 07 of `.scratch/2026-11-26-coarse-level-load-time/`).
+const COARSE_SETTLEMENTS_KEPT: usize = 512;
+
 /// How far levels are made, so a dev or profiling run can compare against what ships.
 /// From level `from` up, a coarse Chunk is generated at its own Voxel size instead of
 /// downsampled from eight children; `Columns` also drops the caves.
@@ -249,7 +255,12 @@ pub(in crate::server) struct LodGenerators {
 
 impl LodGenerators {
     pub fn new(world: &WorldSettings, level_zero: &Worldgen, levels: u32) -> Self {
-        let placement = Arc::new(level_zero.clone().with_own_caches(level_one_cells(world)));
+        let placement = Arc::new(
+            level_zero
+                .clone()
+                .with_own_caches(level_one_cells(world))
+                .keeping_settlements(COARSE_SETTLEMENTS_KEPT),
+        );
         // Level 1 is the downsample of a level 0 without features, so a pair of them cannot win
         // a coarse Voxel's vote.
         let bare = level_zero.params().without_surface_features();
@@ -651,6 +662,7 @@ pub(in crate::server) mod measure {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
     use std::time::Instant;
 
+    use tesserae_core::lod::Coarse;
     use tesserae_core::{ChunkMesh, MeshLayer};
 
     use crate::server::lod_rings::MAX_LEVELS;
@@ -702,6 +714,9 @@ pub(in crate::server) mod measure {
         longest_nanos: AtomicU64,
         /// Mesh jobs only: those whose mesh was empty.
         empty: AtomicU64,
+        /// Generate jobs only: those whose Chunk came out uniform, and their wall time.
+        uniform_jobs: AtomicU64,
+        uniform_nanos: AtomicU64,
     }
 
     /// Summed on the workers, so the wait in the queue is left out.
@@ -716,8 +731,28 @@ pub(in crate::server) mod measure {
     }
 
     impl JobTimes {
-        pub fn generated<T>(&self, level: u32, work: impl FnOnce() -> T) -> T {
-            self.time(level, 0, work)
+        pub fn generated(&self, level: u32, work: impl FnOnce() -> Coarse) -> Coarse {
+            let started = Instant::now();
+            let coarse = self.time(level, 0, work);
+            if crate::cost::collecting() && coarse.chunk.uniform().is_some() {
+                let spent = &self.0[level as usize][0];
+                spent.uniform_jobs.fetch_add(1, Relaxed);
+                spent
+                    .uniform_nanos
+                    .fetch_add(started.elapsed().as_nanos() as u64, Relaxed);
+            }
+            coarse
+        }
+
+        /// What [`Self::generate_cost`] is over the jobs whose Chunk came out uniform.
+        pub fn uniform_generate_cost(&self, level: u32) -> JobCost {
+            let spent = &self.0[level as usize][0];
+            let jobs = spent.uniform_jobs.load(Relaxed);
+            JobCost {
+                mean_us: spent.uniform_nanos.load(Relaxed) as f32 / 1e3 / jobs.max(1) as f32,
+                longest_us: 0.0,
+                jobs,
+            }
         }
 
         pub fn meshed(&self, level: u32, work: impl FnOnce() -> ChunkMesh) -> ChunkMesh {
@@ -790,7 +825,11 @@ pub(in crate::server) mod measure {
     pub struct JobTimes;
 
     impl JobTimes {
-        pub fn generated<T>(&self, _level: u32, work: impl FnOnce() -> T) -> T {
+        pub fn generated(
+            &self,
+            _level: u32,
+            work: impl FnOnce() -> tesserae_core::lod::Coarse,
+        ) -> tesserae_core::lod::Coarse {
             work()
         }
 

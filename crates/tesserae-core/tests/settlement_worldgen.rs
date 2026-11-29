@@ -540,6 +540,25 @@ fn a_settlement_is_whole_across_chunk_borders_and_equal_in_metres_at_every_voxel
 }
 
 #[test]
+fn how_many_laid_out_settlements_are_kept_changes_no_voxel() {
+    let half_m = 96.0;
+    let with = generator(1.0, plain(listing(true)), village());
+    let bare = generator(1.0, plain(listing(false)), village());
+    assert!(
+        !changed(&with, &bare, half_m, false).is_empty(),
+        "no Settlement stood"
+    );
+    let one = with.clone().with_own_caches(1 << 14).keeping_settlements(1);
+    let all = with.with_own_caches(1 << 14).keeping_settlements(4096);
+    for reverse in [false, true] {
+        assert!(
+            changed(&one, &all, half_m, reverse).is_empty(),
+            "one kept and all kept differ (reverse {reverse})"
+        );
+    }
+}
+
+#[test]
 fn no_settlement_disc_or_margin_comes_within_48_m_of_the_origin() {
     no_settlement_within_48_m(plain(listing(true)));
 }

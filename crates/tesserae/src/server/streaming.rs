@@ -172,12 +172,14 @@ pub struct StageCounts {
 /// threads against the default left frame time, settle and fill-hole frames
 /// within noise in both sprints, `dive` and `teleport`; at 5 the workers spent
 /// about a sixth more CPU on the same `sprint-flight`. Defaults unchanged.
+/// Rechecked 2026-11-29 on the coarse fill at High, which binds on the workers:
+/// 5 threads end it 21% sooner for 0.4 ms of frame median, so 5 is the default.
 ///
 /// The cap times the cost of a Chunk, over the workers, is how far behind the
 /// anchor a priority can lag. With caves a surface Chunk a tunnel crosses costs
 /// 252 us to generate, 140 us to light and 395 us to mesh: 64 x 252 us + 128 x
-/// 140 us + 128 x 395 us = 85 ms of work if every job were such a Chunk, 28 ms
-/// across three workers, about two ticks (68 ms and 23 ms before caves). Most
+/// 140 us + 128 x 395 us = 85 ms of work if every job were such a Chunk, 17 ms
+/// across five workers, about a tick (68 ms and 23 ms before caves). Most
 /// jobs are nanosecond early-outs or Chunks no tunnel crosses. Caves moved
 /// nothing measured: ten runs each, interleaved, with `TESSERAE_CAVES=0` against
 /// the default, give a worst tick of 0.6 ms, a fill of 1.58 s and 8 us a mesh
@@ -1365,6 +1367,8 @@ pub mod stats {
         pub mesh: lod::measure::MeshSize,
         /// Mean job time to generate, and to mesh, a Chunk of this level.
         pub generate: lod::measure::JobCost,
+        /// `generate` over the jobs whose Chunk came out uniform.
+        pub generate_uniform: lod::measure::JobCost,
         pub mesh_job: lod::measure::JobCost,
         #[cfg_attr(not(feature = "profiling"), allow(dead_code, reason = "profiler only"))]
         pub flow: Flow,
@@ -1743,6 +1747,7 @@ pub mod stats {
                 non_uniform: lod_store.non_uniform(level),
                 mesh: lod_state.mesh_sizes(level),
                 generate: lod_jobs.times.generate_cost(level),
+                generate_uniform: lod_jobs.times.uniform_generate_cost(level),
                 mesh_job: lod_jobs.times.mesh_cost(level),
             }
         }));

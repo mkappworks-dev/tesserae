@@ -138,33 +138,35 @@ fn log_settings() -> bevy::log::LogPlugin {
     bevy::log::LogPlugin::default()
 }
 
-/// Bevy's default pool sizes, except that a `dev` run can pin the async compute
-/// pool, which streaming jobs run on, to measure what its size is worth.
-#[cfg(any(feature = "dev", feature = "profiling"))]
+/// Bevy's default pool sizes, but half the cores for the async compute pool
+/// that streaming jobs run on, at most 5: Bevy's quarter (3 on the M5) left the
+/// coarse fill bound by its workers, and 6 cost the frame for good.
 fn task_pools() -> TaskPoolPlugin {
     use bevy::app::{TaskPoolOptions, TaskPoolThreadAssignmentPolicy};
 
-    let mut options = TaskPoolOptions::default();
+    #[cfg_attr(not(any(feature = "dev", feature = "profiling")), allow(unused_mut))]
+    let mut options = TaskPoolOptions {
+        async_compute: TaskPoolThreadAssignmentPolicy {
+            min_threads: 1,
+            max_threads: 5,
+            percent: 0.5,
+            on_thread_spawn: None,
+            on_thread_destroy: None,
+        },
+        ..default()
+    };
+    #[cfg(any(feature = "dev", feature = "profiling"))]
     if let Some(n) = std::env::var("TESSERAE_ASYNC_THREADS")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
     {
-        options.async_compute = TaskPoolThreadAssignmentPolicy {
-            min_threads: n,
-            max_threads: n,
-            percent: 1.0,
-            on_thread_spawn: None,
-            on_thread_destroy: None,
-        };
+        options.async_compute.min_threads = n;
+        options.async_compute.max_threads = n;
+        options.async_compute.percent = 1.0;
     }
     TaskPoolPlugin {
         task_pool_options: options,
     }
-}
-
-#[cfg(not(any(feature = "dev", feature = "profiling")))]
-fn task_pools() -> TaskPoolPlugin {
-    TaskPoolPlugin::default()
 }
 
 #[cfg(any(feature = "dev", feature = "profiling"))]
