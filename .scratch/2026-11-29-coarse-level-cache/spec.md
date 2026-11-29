@@ -68,6 +68,19 @@ The user's decision Q24: all three, in this order.
   rounds, under host load as it is; one wall-clock run is never evidence.
   The base is `b911b3b4` (`/tmp/coarse-load/bin/lazy`) unless a ticket says
   otherwise.
+- **Q25. The cache lives in a `coarse-cache` folder inside the World's
+  folder**, deleted and copied with it; the save does not read it.
+- **Q26. The engine's coarse code is `COARSE_CACHE_VERSION`**, held in one
+  assertion with a golden digest of coarse Chunks of every level, so a
+  change to what the coarse code makes fails a test until it moves.
+- **Q27. At most about 256 MB a World**: past it the cache starts again,
+  with no eviction of single Chunks.
+- **Q28. Chunks only, not meshes**, though meshing now binds a return (01);
+  meshes are measured again after 03's A/B.
+- **Q29. The dearer frame during a shorter fill is accepted for now** and
+  measured again in 03; if it holds, the fix is landing fewer coarse Chunks a
+  frame on a return.
+- **Q30. ADR-0040 accepted** with Q25 to Q29.
 
 ## Out of scope
 

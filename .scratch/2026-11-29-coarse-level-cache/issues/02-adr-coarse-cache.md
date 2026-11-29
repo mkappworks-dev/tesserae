@@ -1,6 +1,6 @@
 # 02: An ADR that amends ADR-0011 for the coarse-level cache
 
-Status: ready-for-human
+Status: done
 
 Blocked by: 01
 
@@ -18,3 +18,7 @@ not change: coarse Chunks are still derived, never saved and never edited.
 ## Acceptance
 
 - The user approves the ADR (`Status: accepted`) before 03 is built.
+
+## Comments
+
+2026-11-29: ADR-0040, accepted by the user with Q25 to Q29 (spec).

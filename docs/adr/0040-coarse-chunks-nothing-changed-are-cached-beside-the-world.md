@@ -1,6 +1,6 @@
 # Coarse Chunks nothing changed are cached beside the World
 
-Status: proposed.
+Status: accepted.
 
 Amends [ADR-0011](0011-coarse-levels-are-derived.md).
 
@@ -57,9 +57,9 @@ nothing on the main thread waits on the disk.
 - **The frame is dearer while a faster fill runs**, as more lands each second: a
   median of about 16 ms against 10 under host load, alike after the fill.
 - **About 11 MB on disk per High fill around one place**, more as the Player
-  explores; past a size cap the cache starts again. A key that changes, a new
-  engine release whose coarse output differs, costs one full fill on the next
-  opening.
+  explores; past about 256 MB the cache starts again, with no eviction of single
+  Chunks. A key that changes, a new engine release whose coarse output differs,
+  costs one full fill on the next opening.
 - **Coarse Chunks are still never saved and never edited**; everything in
   ADR-0011 about what an Edit reaches holds. A World copied with its folder
   takes its cache with it, which stays valid, since nothing in the key names the
