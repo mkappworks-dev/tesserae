@@ -79,6 +79,10 @@ pub(in crate::server) struct LodBudget {
     /// how soon the field fills. At 8 Low's field filled in 5.8 s against 10.2, level 0
     /// unmoved; 16 took the worst tick from 6 to 10.5 ms.
     pub idle_scale: usize,
+    /// What `idle_scale` is for `landed_per_tick`. Half of it: a cached return (ADR-0040) lands
+    /// a job within its tick, and at 8 its frame median was 2.3 ms over an uncached one for the
+    /// 5 s it fills; at 4, alike, for 3.5 s more fill (ticket 08).
+    pub idle_landed_scale: usize,
 }
 
 #[cfg(any(feature = "dev", feature = "profiling"))]
@@ -97,8 +101,12 @@ impl LodBudget {
                     mesh: d,
                 };
                 self.idle_scale = n.get(4).copied().unwrap_or(self.idle_scale);
+                self.idle_landed_scale = n.get(5).copied().unwrap_or(self.idle_landed_scale);
             } else {
-                warn!("TESSERAE_LOD_BUDGET needs four counts and an idle scale, got {v:?}");
+                warn!(
+                    "TESSERAE_LOD_BUDGET needs four counts, then idle scales for flight and \
+                     landing, got {v:?}"
+                );
             }
         }
         self
@@ -124,6 +132,7 @@ impl Default for LodBudget {
                 mesh: 16,
             },
             idle_scale: IDLE_SCALE,
+            idle_landed_scale: IDLE_LANDED_SCALE,
         }
     }
 }
@@ -133,19 +142,20 @@ impl LodBudget {
         if level_zero_in_flight > 0 {
             return self;
         }
-        let scale = |c: LodCounts| LodCounts {
-            generate: c.generate.saturating_mul(self.idle_scale),
-            mesh: c.mesh.saturating_mul(self.idle_scale),
+        let scale = |c: LodCounts, by: usize| LodCounts {
+            generate: c.generate.saturating_mul(by),
+            mesh: c.mesh.saturating_mul(by),
         };
         LodBudget {
-            in_flight: scale(self.in_flight),
-            landed_per_tick: scale(self.landed_per_tick),
+            in_flight: scale(self.in_flight, self.idle_scale),
+            landed_per_tick: scale(self.landed_per_tick, self.idle_landed_scale),
             ..self
         }
     }
 }
 
 const IDLE_SCALE: usize = 8;
+const IDLE_LANDED_SCALE: usize = 4;
 
 /// From this level up an untouched coarse Chunk is generated at its own Voxel size with no
 /// caves, one height per column, instead of downsampled from eight children: captures show
@@ -3088,6 +3098,7 @@ mod tests {
                 mesh: usize::MAX,
             },
             idle_scale: 1,
+            idle_landed_scale: 1,
         }
     }
 
@@ -3852,7 +3863,7 @@ mod tests {
     }
 
     #[test]
-    fn the_caps_scale_only_once_level_zero_has_nothing_in_flight() {
+    fn the_caps_scale_only_once_level_zero_has_nothing_in_flight_and_landing_by_its_own() {
         let mut h = harness_with(
             lod_settings(),
             LodBudget {
@@ -3865,6 +3876,7 @@ mod tests {
                     ..unlimited().landed_per_tick
                 },
                 idle_scale: 4,
+                idle_landed_scale: 2,
             },
         );
         h.lod_on_private_pool();
@@ -3887,8 +3899,11 @@ mod tests {
         }
         h.lod_tick();
         let (dispatched, landed) = h.lod_jobs().generate.counts();
-        assert_eq!(landed, 5, "up to 8 may land once idle");
-        assert_eq!(dispatched, 20, "the idle cap refills to 20");
+        assert_eq!(landed, 4, "up to 4 may land once idle, by its own scale");
+        assert_eq!(
+            dispatched, 19,
+            "the idle cap refills to 20 round the one left"
+        );
         assert_eq!(h.lod_jobs().generate.in_flight(), 20);
     }
 
@@ -3906,6 +3921,7 @@ mod tests {
                     ..unlimited().landed_per_tick
                 },
                 idle_scale: 1,
+                idle_landed_scale: 1,
             },
         );
         h.lod_on_private_pool();

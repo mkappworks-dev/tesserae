@@ -86,6 +86,10 @@ The user's decision Q24: all three, in this order.
 - **Q31. The frame during a cached return is fixed next** (08), before 04:
   profiled first, then fewer Chunks landed a frame or the work moved, as the
   profile shows.
+- **Q32. The idle landing scale halves to 4, the in-flight scale stays 8**
+  (08): the frame of a cached return at `lazy`'s for about 3.5 s more fill,
+  checked on new Worlds at High and Low; if those pay, the order walk
+  instead.
 
 ## Out of scope
 

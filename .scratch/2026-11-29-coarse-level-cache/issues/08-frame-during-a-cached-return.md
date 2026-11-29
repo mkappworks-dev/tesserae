@@ -1,6 +1,6 @@
 # 08: The frame while a cached return fills
 
-Status: ready-for-agent
+Status: done
 
 Spec: [Coarse-level cache](../spec.md).
 
@@ -55,3 +55,24 @@ three rounds of a cached return each, in `/tmp/coarse-load/s08-scale`:
 At 4 the frame is `lazy`'s, for 3.5 s more fill. The scale is the one the
 Low preset's fill was tuned at (5.8 s at 8 against 10.2), so a change is
 for the user (Q32).
+
+2026-11-29: the user picked halving the landing scale alone (Q32):
+`idle_landed_scale` 4, `idle_scale` still 8 for the in-flight caps. Five
+rounds against `24dcc491` of a cached return, a new World at High and one
+at Low, the six taking turns, host load 5 to 8 (one round 20), in
+`/tmp/coarse-load/s08b`. Seconds from start and frame medians, the return's
+from 4 to 9 s, a new World's from 10 to 30:
+
+| Side                  | Coarse settled     | Frame median      | p99        |
+| --------------------- | ------------------ | ----------------- | ---------- |
+| return, landing 8     | 9.1 - 9.4 (9.4)    | 7.2 - 8.4 (7.6)   | 16 - 21 ms |
+| return, landing 4     | 12.2 - 12.6 (12.3) | 5.9 - 6.8 (6.0)   | 14 - 15 ms |
+| High new, landing 8   | 34.3 - 36.1 (34.5) | 8.4 - 8.7 (8.6)   | 16 - 29 ms |
+| High new, landing 4   | 33.9 - 36.9 (35.1) | 7.1 - 8.8 (8.0)   | 14 - 18 ms |
+| Low new, landing 8    | 10.3 - 12.0 (11.1) | 5.1 - 6.0 (5.4)   | 10 - 12 ms |
+| Low new, landing 4    | 11.1 - 11.4 (11.3) | 5.1 - 5.6 (5.3)   | 10 - 11 ms |
+
+- A cached return's frame is now an uncached one's (6.5 ms median, 12 to 16
+  p99, above), and its far land is whole at 12.3 s against 32.5 uncached.
+- New Worlds at High and Low are alike within the spread: their fill is
+  bound by the workers, not by how many land a tick.
