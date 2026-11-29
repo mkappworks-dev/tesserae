@@ -98,3 +98,13 @@ offscreen, `profiling` and `dev` builds for the spawn, in
   settles level 0 3.7 s sooner; 5 threads against 3, 27% sooner.
 - The frame median is 0.3 ms over the commit before while the fill runs;
   after it, 4.5 ms on every side.
+
+2026-11-29: the `structures` bench found the kept columns slower below 1 m
+(cold bridge Chunks +18% at 0.5 m, +33% at 0.25 m): a point's neighbours
+are then off the search's metre lattice, and each was asked its ground too.
+`b911b3b4` asks a neighbour's ground only where its water could stand over
+the column: -18%, -10% and -5% at 1, 0.5 and 0.25 m against `a9b8da01`,
+nothing else moved. Three rounds of the game against `a9b8da01` again, in
+`/tmp/coarse-load/s08c`: levels 2 to 4 shown at 33.7 - 39.0 s (36.5)
+against 44.4 - 49.4 (47.8), level 0 settled at 4.3 against 6.9, the frame
+median 1.0 ms slower while the fill runs.
