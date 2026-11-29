@@ -2737,6 +2737,8 @@ pub(in crate::server) mod tests {
 
     /// Light solves run per generated Chunk while a fresh region fills, at the
     /// default budget on a pool the size of the engine's, as after a teleport.
+    /// Each tick lands every job the last one dispatched, so the count depends
+    /// on the code and not on when the pool's threads finish.
     fn solves_per_chunk_filling_a_fresh_region() -> f32 {
         let mut h = Harness::new(
             StreamingSettings {
@@ -2763,6 +2765,7 @@ pub(in crate::server) mod tests {
         let (mut generated, mut solves) = (0, 0);
         let started = std::time::Instant::now();
         loop {
+            h.jobs_mut().finish_running();
             let (ready, unloaded) = h.tick();
             generated += h.jobs().generate.counts().1;
             solves += h.jobs().relight.counts().0;
@@ -2770,19 +2773,16 @@ pub(in crate::server) mod tests {
                 return solves as f32 / generated as f32;
             }
             assert!(started.elapsed() < SETTLE_CEILING, "the fill never settled");
-            std::thread::sleep(std::time::Duration::from_secs_f64(1.0 / 64.0));
         }
     }
 
-    /// Waiting for the neighbours a solve reads, top-down within bands, this
-    /// measures 1.99 to 2.07; solved as soon as it lands, 2.23 to 2.43. Column
-    /// by column it was 4.2. A slow CI runner, or a loaded host, finishes the
-    /// pool's jobs later and has measured about 9% more, so the bound leaves that
-    /// over 2.07, at the cost of not telling the old order's lowest runs apart.
+    /// Waiting for the neighbours a solve reads, top-down within bands, this is
+    /// 2.08 (1514 solves for 729 Chunks); solved as soon as it lands, 2.41.
+    /// Column by column it was 4.2.
     #[test]
     fn a_fresh_region_is_lit_without_solving_chunks_again_for_light_from_above() {
         let solves = solves_per_chunk_filling_a_fresh_region();
-        assert!(solves <= 2.3, "{solves} solves per generated Chunk");
+        assert!(solves <= 2.1, "{solves} solves per generated Chunk");
     }
 
     /// A solve made before a neighbour it reads is held is made again once that
