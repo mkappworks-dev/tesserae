@@ -90,6 +90,10 @@ The user's decision Q24: all three, in this order.
   (08): the frame of a cached return at `lazy`'s for about 3.5 s more fill,
   checked on new Worlds at High and Low; if those pay, the order walk
   instead.
+- **Q33 and Q34. Of 04's candidates, A and B, exact, in that order** (09,
+  05); C, building level 1 from columns, moves to 07 as a look change; D,
+  keeping more Settlements, is measured again after A and B and its memory
+  put to the user (10).
 
 ## Out of scope
 

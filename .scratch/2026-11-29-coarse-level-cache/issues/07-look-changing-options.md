@@ -2,7 +2,7 @@
 
 Status: needs-info
 
-Blocked by: 05, 06
+Blocked by: 05, 09
 
 Spec: [Coarse-level cache](../spec.md).
 
@@ -16,6 +16,8 @@ target and no exact saving is left (Q24). Two options from that spec:
 - Clear whole Settlement outlines in canopy cover, rather than the columns a
   Settlement's layout covers: no tree stands anywhere inside a town's
   outline at distance.
+- Build level 1 from columns, as levels 3 and up are (04's C, Q34): no cave
+  mouth or overhang is drawn past level 0, about 128 m out.
 
 ## Acceptance
 
