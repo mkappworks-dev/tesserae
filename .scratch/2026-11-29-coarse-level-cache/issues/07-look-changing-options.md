@@ -1,6 +1,6 @@
 # 07: The look-changing options, if the exact savings run out
 
-Status: needs-info
+Status: wontfix
 
 Blocked by: 05, 09
 
@@ -25,3 +25,13 @@ target and no exact saving is left (Q24). Two options from that spec:
   to approve, before either is built.
 - Then, for each the user approves: a test of what it changes and what it
   does not, and its own A/B per the spec.
+
+## Comments
+
+2026-11-29: dropped (Q36). Each option draws something wrong at distance
+that changes as the Player nears it, in every session, to shorten a wait
+paid once per new World and on flying into land not seen before; the cache
+(03) already took the one that repeats, a return, from 32.5 s to 12.3 s.
+Skipping bridges leaves a road ending at a river until level 0 reaches it,
+whole outlines show a town's clearing wider than the town, and level 1 from
+columns draws no cave mouth or overhang about 128 m past level 0.

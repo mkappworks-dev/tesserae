@@ -1,6 +1,6 @@
 # 10: How many laid-out Settlements to keep, measured again
 
-Status: ready-for-agent
+Status: wontfix
 
 Blocked by: 05, 09
 
@@ -18,3 +18,9 @@ against 2048 again: the fill, the misses and the memory.
 
 - The numbers in Comments, five rounds per the spec, and the memory put to
   the user before the count changes.
+
+## Comments
+
+2026-11-29: dropped (Q36): after 09, Settlement layout is 7% of the coarse
+generate time (05's profile), so keeping 2048 could save about 4% of it for
+86 MB more.

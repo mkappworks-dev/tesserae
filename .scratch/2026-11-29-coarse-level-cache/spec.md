@@ -1,6 +1,6 @@
 # Coarse-level cache and the fill's remaining cost
 
-Status: ready-for-agent
+Status: done
 
 Source: branch `tech/coarse-level-cache`, on `main` at `96f8ed92` (#80, the
 load-time branch, whose code is `b911b3b4`'s). Follows
@@ -96,6 +96,10 @@ The user's decision Q24: all three, in this order.
   put to the user (10).
 - **Q35. Level 0's 1 to 1.5% in the `worldgen_v3` bench is accepted** for
   09's coarse fill 19% sooner, level 0 settling sooner in the game too.
+- **Q36. The branch stops at the exact savings:** 05 finds no exact
+  early-out, 07's look changes and 10 are dropped, and the PR goes up with
+  the cache (03), the frame during a cached return (08) and the kept
+  drainage answers (09).
 
 ## Out of scope
 

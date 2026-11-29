@@ -1,6 +1,6 @@
 # 05: Skip the bridge search where no gap can be
 
-Status: ready-for-agent
+Status: wontfix
 
 Blocked by: 04, 09
 
@@ -39,3 +39,5 @@ water stands anywhere in it, and the generator gives no bound on those
 cheaper than sampling the ground, which is what the search costs. The
 drainage could say a cell holds no water, but a dry valley still takes a
 bridge.
+
+2026-11-29: closed, with no exact early-out to build (Q36).
