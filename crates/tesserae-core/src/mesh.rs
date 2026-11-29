@@ -124,6 +124,16 @@ impl SeamOpenings {
         }
     }
 
+    pub const ROWS: usize = 2 * SEAM_LAYERS.len() * CHUNK_SIZE;
+
+    pub fn rows(&self) -> &[u32; Self::ROWS] {
+        &self.rows
+    }
+
+    pub const fn from_rows(rows: [u32; Self::ROWS]) -> Self {
+        SeamOpenings { rows }
+    }
+
     /// `axis` is 0 for x or 2 for z; `cell` must lie against a seam plane
     /// across it.
     pub fn set_open(&mut self, axis: usize, cell: [usize; 3]) {

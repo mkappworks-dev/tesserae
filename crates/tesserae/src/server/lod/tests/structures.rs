@@ -210,12 +210,20 @@ fn the_placement_generator_stands_the_structures_level_zero_stands() {
 
 /// A persistent World of towers, with the Eye at `eye_m` on the ground.
 fn tower_harness(eye_m: [f32; 2]) -> Harness {
+    tower_harness_cached(eye_m, None)
+}
+
+/// [`tower_harness`] with ADR-0040's cache in `cache`.
+fn tower_harness_cached(eye_m: [f32; 2], cache: Option<&std::path::Path>) -> Harness {
     let world = land();
     let mut h = Harness::with_world(lod_settings(), UNLIMITED, world, params());
     let level_zero = towers();
     let levels = level_count(&lod_settings());
-    h.app
-        .insert_resource(LodGenerators::new(&world, &level_zero, levels));
+    let mut generators = LodGenerators::new(&world, &level_zero, levels);
+    if let Some(dir) = cache {
+        generators = generators.with_cache(dir.to_owned(), "towers".into());
+    }
+    h.app.insert_resource(generators);
     let ground_m = level_zero.surface_height_m(eye_m[0], eye_m[1]);
     h.app.insert_resource(WorldGenerator(level_zero));
     h.app.insert_resource(unlimited());
@@ -363,4 +371,92 @@ fn the_built_materials_are_the_templates_less_the_ground() {
     assert_eq!(&*generators.built, &[lantern()]);
     let bare = Worldgen::new(land().seed, land().voxel_size, params());
     assert!(LodGenerators::new(&land(), &bare, LEVELS).built.is_empty());
+}
+
+/// A stand-in no job makes, so a Chunk that shows it was read from the cache.
+fn poison() -> Chunk {
+    Chunk::filled(Voxel::cube(lantern()))
+}
+
+fn is_poison(chunk: &Chunk) -> bool {
+    chunk.same_packing(&poison())
+}
+
+#[test]
+fn a_chunk_over_a_change_neither_reads_nor_writes_the_cache() {
+    let dir = std::env::temp_dir().join(format!(
+        "tesserae-tower-cache-{}",
+        tesserae_core::save::WorldId::new().as_str()
+    ));
+    let mut h = tower_harness_cached(EYE_M, Some(&dir));
+    h.settle();
+    h.lod_settle();
+    let cache = h
+        .app
+        .world()
+        .resource::<LodGenerators>()
+        .cache
+        .clone()
+        .expect("a cache");
+    let held: Vec<(u32, ChunkCoord)> = (1..LEVELS)
+        .flat_map(|level| h.lod_store().coords(level).map(move |c| (level, c)))
+        .collect();
+    for &(level, coord) in &held {
+        let (kept, _) = cache
+            .get(level, [coord.x, coord.y, coord.z])
+            .expect("a job nothing changed reaches keeps its Chunk");
+        assert!(kept.same_packing(h.lod_store().get(level, coord).unwrap()));
+        cache.put(
+            level,
+            [coord.x, coord.y, coord.z],
+            &poison(),
+            &SeamOpenings::nowhere(),
+        );
+    }
+
+    let n = CHUNK_SIZE as i32;
+    let mut built: Vec<ChunkCoord> = h
+        .store()
+        .coords()
+        .filter(|&c| voxels(h.store().get(c).unwrap()).any(|(_, v)| v.material() == lantern()))
+        .collect();
+    built.sort_by_key(|c| (c.x, c.y, c.z));
+    let chunk = *built.first().expect("a tower under the Eye");
+    let removed: Vec<[i32; 3]> = voxels(h.store().get(chunk).unwrap())
+        .filter(|(_, v)| v.material() == lantern())
+        .map(|(at, _)| std::array::from_fn(|a| [chunk.x, chunk.y, chunk.z][a] * n + at[a]))
+        .collect();
+    for at in removed {
+        h.edit(at, Voxel::AIR);
+    }
+    h.lod_settle();
+    walk_away(&mut h, EYE_M, chunk);
+    for level in 1..LEVELS {
+        let cover = chunk.ancestor(level);
+        assert!(
+            !is_poison(h.lod_store().get(level, cover).expect("cover held")),
+            "level {level}: read the cache over a change"
+        );
+        assert_eq!(lanterns_over(&h, level, chunk), 0, "level {level}");
+        let (kept, _) = cache
+            .get(level, [cover.x, cover.y, cover.z])
+            .expect("still kept");
+        assert!(
+            is_poison(&kept),
+            "level {level}: wrote the cache over a change"
+        );
+    }
+
+    let mut fresh = tower_harness_cached(EYE_M, Some(&dir));
+    fresh.settle();
+    fresh.lod_settle();
+    let read = held
+        .iter()
+        .filter(|&&(level, coord)| fresh.lod_store().get(level, coord).is_some_and(is_poison))
+        .count();
+    assert!(
+        read > 0,
+        "a Chunk nothing changed reaches is read from the cache"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

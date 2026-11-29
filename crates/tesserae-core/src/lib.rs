@@ -10,6 +10,7 @@ pub mod audio;
 pub mod biome_edits;
 pub mod chunk;
 pub mod climate;
+pub mod coarse_cache;
 pub mod collide;
 pub mod combustion;
 pub mod craft;

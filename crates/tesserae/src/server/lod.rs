@@ -21,6 +21,7 @@ use bevy::prelude::*;
 
 use crate::session::SessionApp;
 use tesserae_core::climate::SurfacePlantKind;
+use tesserae_core::coarse_cache;
 use tesserae_core::lod::{
     Child, Coarse, TreeMaterials, UnderWater, Waterline, canopy_candidates, coarse_light_in,
     coarsen_structure_parts, coarsen_tree_parts, downsample_changed, stand_canopy_cover,
@@ -157,6 +158,13 @@ const COLUMNS_FROM: u32 = 3;
 /// (ticket 07 of `.scratch/2026-11-26-coarse-level-load-time/`).
 const COARSE_SETTLEMENTS_KEPT: usize = 512;
 
+/// What the coarse code makes, for ADR-0040's cache key. Moves only with
+/// `the_coarse_cache_version_moves_with_what_coarse_jobs_make`'s digest, which fails until it does.
+pub(in crate::server) const COARSE_CACHE_VERSION: u32 = 1;
+
+/// ADR-0040: about 24 fills at High around different places.
+const COARSE_CACHE_BYTES: u64 = 256 << 20;
+
 /// How far levels are made, so a dev or profiling run can compare against what ships.
 /// From level `from` up, a coarse Chunk is generated at its own Voxel size instead of
 /// downsampled from eight children; `Columns` also drops the caves.
@@ -251,6 +259,8 @@ pub(in crate::server) struct LodGenerators {
     built: Arc<[MaterialId]>,
     answers: Arc<Answers>,
     derived: Arc<Derived>,
+    /// ADR-0040's, for a persistent World on the shipped coarse generators.
+    cache: Option<Arc<coarse_cache::Store>>,
 }
 
 impl LodGenerators {
@@ -291,6 +301,7 @@ impl LodGenerators {
             built,
             answers: Arc::default(),
             derived: Arc::default(),
+            cache: None,
         };
         generators.direct = generators.made_directly(world, COLUMNS_FROM, false);
         generators
@@ -298,6 +309,9 @@ impl LodGenerators {
 
     #[cfg(any(feature = "dev", feature = "profiling", test))]
     pub fn with_probe(mut self, world: &WorldSettings, probe: FarProbe) -> Self {
+        if probe != FarProbe::SHIPPED {
+            self.cache = None;
+        }
         self.direct = match probe {
             FarProbe::Off => Vec::new(),
             FarProbe::Direct { from } => self.made_directly(world, from, true),
@@ -367,6 +381,15 @@ impl LodGenerators {
     /// How many levels there are, level 0 included.
     pub fn levels(&self) -> u32 {
         self.sources.len() as u32 + 1
+    }
+
+    pub fn with_cache(mut self, dir: std::path::PathBuf, key: String) -> Self {
+        self.cache = Some(Arc::new(coarse_cache::Store::new(
+            dir,
+            key,
+            COARSE_CACHE_BYTES,
+        )));
+        self
     }
 }
 
@@ -859,9 +882,13 @@ fn open_lod_generators(
     settings: Res<StreamingSettings>,
     declared: Res<super::quality::DeclaredStreaming>,
     generator: Res<WorldGenerator>,
+    persistence: Option<Res<super::persistence::Persistence>>,
 ) {
     let levels = level_count(&declared.ceiling).max(level_count(&settings));
-    let generators = LodGenerators::new(&world, &generator, levels);
+    let mut generators = LodGenerators::new(&world, &generator, levels);
+    if let Some((dir, key)) = persistence.and_then(|p| p.coarse_cache(COARSE_CACHE_VERSION)) {
+        generators = generators.with_cache(dir, key);
+    }
     #[cfg(any(feature = "dev", feature = "profiling"))]
     let generators = {
         let var = |name| std::env::var(name).ok();
@@ -2737,6 +2764,11 @@ fn dispatch(
         let canopies = Arc::clone(&generators.canopies);
         let built = Arc::clone(&generators.built);
         let answers = Arc::clone(&generators.answers);
+        // Nothing changed reaches it, so it is what the cache holds (ADR-0040).
+        let cache = generators
+            .cache
+            .clone()
+            .filter(|_| sources.is_none() && held_children.iter().all(Option::is_none));
         let tables = Arc::clone(&tables.0);
         let times = jobs.times.clone();
         let level = plan.level;
@@ -2757,13 +2789,41 @@ fn dispatch(
                         stand_trees: true,
                         stand_structures: true,
                     };
-                    make_coarse(level, coord, makers, &held_children, &tables)
+                    let make = || make_coarse(level, coord, makers, &held_children, &tables);
+                    match cache {
+                        Some(cache) => cached(&cache, level, coord, make),
+                        None => make(),
+                    }
                 }
             })
         });
     }
     #[cfg(any(feature = "dev", feature = "profiling"))]
     tally(plans, state, &due, &given, false);
+}
+
+/// `make`'s Chunk, from the cache if it holds it, else made and kept there.
+fn cached(
+    cache: &coarse_cache::Store,
+    level: u32,
+    coord: ChunkCoord,
+    make: impl FnOnce() -> Coarse,
+) -> Coarse {
+    let at = [coord.x, coord.y, coord.z];
+    if let Some((chunk, openings)) = cache.get(level, at) {
+        return Coarse {
+            chunk,
+            overlay: ChunkOverlay::none(),
+            openings,
+        };
+    }
+    let coarse = make();
+    debug_assert!(
+        coarse.overlay.uniform() == Some(tesserae_core::Overlay::NONE),
+        "nothing changed reaches a cached Chunk, so it has no fluid or fire"
+    );
+    cache.put(level, at, &coarse.chunk, &coarse.openings);
+    coarse
 }
 
 /// Counts a tick for each level in `due`: due, and starved when the limit ran out and it got no
@@ -5978,6 +6038,7 @@ mod tests {
     }
 
     mod biomes;
+    mod cache;
     mod canopy;
     mod curve;
     mod held;

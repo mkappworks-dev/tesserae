@@ -27,6 +27,14 @@ pub struct Voxel(u32);
 impl Voxel {
     pub const AIR: Voxel = Voxel(0);
 
+    pub const fn to_bits(self) -> u32 {
+        self.0
+    }
+
+    pub const fn from_bits(bits: u32) -> Self {
+        Voxel(bits)
+    }
+
     #[inline]
     pub const fn new(material: MaterialId, shape: ShapeId, orientation: u8) -> Self {
         Voxel((material as u32) << 16 | (shape as u32) << 8 | orientation as u32)

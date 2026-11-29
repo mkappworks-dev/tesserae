@@ -292,6 +292,7 @@ type RestoredSimulation = (save::Simulation, Vec<([i32; 3], save::Simulation)>);
 #[derive(Resource)]
 pub struct Persistence {
     writer: Option<Arc<Mutex<Writer>>>,
+    directory: Option<PathBuf>,
     id: WorldId,
     pub(super) mapping: Mapping,
     content: Content,
@@ -340,6 +341,36 @@ pub struct Persistence {
 }
 
 impl Persistence {
+    /// Where ADR-0040's cache lives and what it is keyed by; `None` for an ephemeral World.
+    pub(super) fn coarse_cache(&self, version: u32) -> Option<(PathBuf, String)> {
+        let directory = self.directory.as_ref()?;
+        fn json(value: &impl serde::Serialize) -> String {
+            serde_json::to_string(value).expect("save data serialises")
+        }
+        let ids = |names: &mut dyn Iterator<Item = (u32, &String)>| {
+            names
+                .map(|(id, name)| format!("{id}={name}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let key = tesserae_core::coarse_cache::key(&[
+            &version.to_le_bytes(),
+            &self.generator.to_le_bytes(),
+            &self.settings.seed.to_le_bytes(),
+            &self.settings.voxel_size.to_bits().to_le_bytes(),
+            json(&self.generation).as_bytes(),
+            json(&self.content).as_bytes(),
+            ids(&mut self
+                .mapping
+                .materials
+                .iter()
+                .map(|(&i, n)| (u32::from(i), n)))
+            .as_bytes(),
+            ids(&mut self.mapping.shapes.iter().map(|(&i, n)| (u32::from(i), n))).as_bytes(),
+        ]);
+        Some((directory.join("coarse-cache"), key))
+    }
+
     pub(super) fn name(&self) -> Option<&str> {
         self.details.as_ref().map(|(_, d)| d.name.as_str())
     }
@@ -542,6 +573,7 @@ impl Persistence {
             });
         Ok(Self {
             writer,
+            directory: opening.directory.clone(),
             id: opening.id,
             mapping,
             content,
