@@ -21,3 +21,37 @@ work off the main thread, whichever the profile shows (Q29, Q31).
   `lazy`'s at the median, and the fill no more than about 1 s later than
   03's 9.1 s, A/B per the spec; or the trade-off for the user if both
   cannot hold.
+
+## Comments
+
+2026-11-29: `sample` of a cached return from 4 to 9 s, then per-stage timers
+in `stream_lod` (a probe, not committed), in `/tmp/coarse-load/s08-main`.
+The main thread parks on the Server's systems; in them the generate
+`dispatch` took 3.4 to 4.0 ms a tick against 0.3 to 0.7 without the cache,
+and `dispatch_meshes` 1.4 against 0.6. A cached job lands within the tick,
+so a tick dispatches about 95 jobs against 10, and each job cloned two
+whole `Worldgen`s and each mesh job one, about 30 us a clone. The LOD
+generators now hold them behind an `Arc`: the clones fell from 2.8 ms a
+tick to 0.04, nothing else changed. What is left of `dispatch` is walking
+the load order, about 1 ms at the peak.
+
+Five rounds against `lazy`, a new World and a return a side, host load 6 to
+12, in `/tmp/coarse-load/s08`: the cached return settles at 8.8 - 9.5 s
+(9.4), and from 4 to 9 s its frame median is 7.0 - 8.9 ms (8.8) against
+5.8 - 7.6 (6.5), p99 18 - 26 against 12 - 16; before, 8.2 - 13.6 and 26 -
+39. The Server's tick is 2.7 - 3.6 ms against 1.4 - 2.0. A new World is
+alike on both sides. Still 2.3 ms over at the median, against about 1.
+
+The idle scale of `LodBudget` (8: up to 128 coarse jobs in flight and
+landed a tick while level 0 is idle) swept with `TESSERAE_LOD_BUDGET`,
+three rounds of a cached return each, in `/tmp/coarse-load/s08-scale`:
+
+| Idle scale  | Coarse settled | Frame 4-9 s, median | p99         |
+| ----------- | -------------- | ------------------- | ----------- |
+| 8 (as now)  | 8.8 - 9.7      | 7.9 - 9.1 ms        | 17 - 29 ms  |
+| 4           | 12.7 - 13.0    | 5.2 - 6.3 ms        | 14 - 15 ms  |
+| 2           | 22.4 - 23.2    | 4.7 - 5.5 ms        | 13 - 14 ms  |
+
+At 4 the frame is `lazy`'s, for 3.5 s more fill. The scale is the one the
+Low preset's fill was tuned at (5.8 s at 8 against 10.2), so a change is
+for the user (Q32).

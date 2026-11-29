@@ -829,8 +829,15 @@ fn cpu_time_and_vertex_bytes(terra: &Terra, forest: [i32; 2], rounds: usize) {
             for &coord in &block {
                 let around: [Shown; 6] = face_neighbors(coord).map(&mut shown);
                 let own = shown(coord);
-                let mesh =
-                    mesh_coarse(surface, level, voxel_m, coord, &own, &around, &terra.tables);
+                let mesh = mesh_coarse(
+                    &**surface,
+                    level,
+                    voxel_m,
+                    coord,
+                    &own,
+                    &around,
+                    &terra.tables,
+                );
                 bytes[i] += [&mesh.opaque, &mesh.blended, &mesh.cutout]
                     .iter()
                     .map(|layer| size_of_val(&layer.quads[..]))

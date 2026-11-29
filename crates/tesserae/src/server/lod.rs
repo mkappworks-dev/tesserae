@@ -247,9 +247,11 @@ fn level_one_cells(world: &WorldSettings) -> usize {
 /// level is never anyone's child, so there is one fewer source than levels.
 #[derive(Resource)]
 pub(in crate::server) struct LodGenerators {
-    sources: Vec<Worldgen>,
+    /// Behind an `Arc` because every job takes its own, hundreds a tick on a cached return
+    /// (ticket 08), and a clone of the generator itself copies its tables.
+    sources: Vec<Arc<Worldgen>>,
     /// `direct[k - 1]` makes an untouched level-k Chunk itself: from [`COLUMNS_FROM`] up.
-    direct: Vec<Option<Worldgen>>,
+    direct: Vec<Option<Arc<Worldgen>>>,
     /// Level 0 with its features and Templates, asked for draws only, never a Chunk. It shares
     /// its column cache with `sources[0]`, so nothing coarse touches level 0's.
     placement: Arc<Worldgen>,
@@ -287,7 +289,7 @@ impl LodGenerators {
                 } else {
                     Worldgen::new(world.seed, world.voxel_size * level_scale(j), coarse)
                 };
-                source.sharing(&placement)
+                Arc::new(source.sharing(&placement))
             })
             .collect();
         let trees = tree_materials(&level_zero.params());
@@ -325,7 +327,7 @@ impl LodGenerators {
         world: &WorldSettings,
         from: u32,
         caves: bool,
-    ) -> Vec<Option<Worldgen>> {
+    ) -> Vec<Option<Arc<Worldgen>>> {
         let Some(level_zero) = self.sources.first() else {
             return Vec::new();
         };
@@ -340,13 +342,13 @@ impl LodGenerators {
                         ores: if caves { p.ores } else { OreTable::default() },
                         ..p
                     };
-                    Worldgen::new(world.seed, voxel_m, params)
+                    Arc::new(Worldgen::new(world.seed, voxel_m, params))
                 })
             })
             .collect()
     }
 
-    fn direct(&self, level: u32) -> Option<&Worldgen> {
+    fn direct(&self, level: u32) -> Option<&Arc<Worldgen>> {
         self.direct.get(Plan::index(level))?.as_ref()
     }
 
@@ -354,7 +356,7 @@ impl LodGenerators {
     fn makers(&self, level: u32) -> Makers<'_> {
         Makers {
             source: &self.sources[Plan::index(level)],
-            direct: self.direct(level),
+            direct: self.direct(level).map(Arc::as_ref),
             level_zero: &self.sources[0],
             placement: &self.placement,
             trees: &self.trees,
@@ -1440,7 +1442,7 @@ impl Derived {
 /// What a job over saved changes reads: every source, and the draws.
 #[derive(Clone)]
 pub(in crate::server) struct Persistent {
-    sources: Vec<Worldgen>,
+    sources: Vec<Arc<Worldgen>>,
     derived: Arc<Derived>,
     placement: Arc<Worldgen>,
     trees: Arc<TreeMaterials>,
@@ -2779,7 +2781,7 @@ fn dispatch(
                 } else {
                     let makers = Makers {
                         source: &source,
-                        direct: direct.as_ref(),
+                        direct: direct.as_deref(),
                         level_zero: &level_zero,
                         placement: &placement,
                         trees: &trees,
@@ -2977,7 +2979,7 @@ fn dispatch_meshes(
                 } else {
                     (own, around)
                 };
-                mesh_coarse(&surface, level, voxel_m, coord, &own, &around, &tables)
+                mesh_coarse(&*surface, level, voxel_m, coord, &own, &around, &tables)
             })
         });
     }
@@ -3246,7 +3248,7 @@ mod tests {
             let around: [Shown; 6] = around.try_into().unwrap_or_else(|_| unreachable!());
             let own = store.shown(level, coord).expect("held");
             mesh_coarse(
-                surface,
+                &**surface,
                 level,
                 voxel_m,
                 coord,
