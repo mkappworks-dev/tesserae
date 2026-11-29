@@ -2,12 +2,13 @@
 
 Status: ready-for-agent
 
-Source: branch `tech/coarse-level-cache`, made from
-`tech/coarse-level-load-time` at `b75e4d01`, which is pushed and not merged.
-Follows [Coarse-level load time](../2026-11-26-coarse-level-load-time/spec.md)
-(Decisions Q1 to Q23), whose ticket 02 moves here as tickets 01 to 03. Amends
-[ADR-0011](../../docs/adr/0011-coarse-levels-are-derived.md) once the user
-approves a new ADR. Tickets: [issues/](issues/).
+Source: branch `tech/coarse-level-cache`, on `main` at `96f8ed92` (#80, the
+load-time branch, whose code is `b911b3b4`'s). Follows
+[Coarse-level load time](../2026-11-26-coarse-level-load-time/spec.md)
+(Decisions Q1 to Q23), whose ticket 02 moves here as tickets 01 to 03.
+[ADR-0040](../../docs/adr/0040-coarse-chunks-nothing-changed-are-cached-beside-the-world.md)
+amends [ADR-0011](../../docs/adr/0011-coarse-levels-are-derived.md). Tickets:
+[issues/](issues/).
 
 ## Problem Statement
 
@@ -66,7 +67,8 @@ The user's decision Q24: all three, in this order.
 - **Q1 of the load-time spec holds** for every A/B here: `profiling` release
   build, `TESSERAE_QUALITY=high`, interleaved CPU-time A/B, at least 5
   rounds, under host load as it is; one wall-clock run is never evidence.
-  The base is `b911b3b4` (`/tmp/coarse-load/bin/lazy`) unless a ticket says
+  The base is `main` at `96f8ed92`, the code of `b911b3b4`
+  (`/tmp/coarse-load/bin/lazy`), unless a ticket says
   otherwise.
 - **Q25. The cache lives in a `coarse-cache` folder inside the World's
   folder**, deleted and copied with it; the save does not read it.
