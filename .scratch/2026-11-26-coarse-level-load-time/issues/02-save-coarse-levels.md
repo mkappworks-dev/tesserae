@@ -37,4 +37,5 @@ Its disk cost per World is measured before that call.
 
 2026-11-29: closed here; the user picked it as the first part of a new
 spec on `tech/coarse-level-cache` (Q24), with the measurements and the
-ADR-0011 amendment before any code.
+ADR-0011 amendment before any code: tickets 01 to 03 of
+[Coarse-level cache](../../2026-11-29-coarse-level-cache/spec.md).
