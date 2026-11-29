@@ -164,6 +164,16 @@ impl<T: Send + 'static, K: Copy + Eq + Hash + Debug> Stage<T, K> {
         }
     }
 
+    /// Blocks until every running job has finished, so what the next tick lands
+    /// is everything dispatched, however the pool's threads were scheduled.
+    #[cfg(test)]
+    pub fn finish_running(&mut self) {
+        while !self.running.is_empty() {
+            self.poll();
+            std::thread::sleep(std::time::Duration::from_micros(100));
+        }
+    }
+
     pub fn keys(&self) -> Vec<K> {
         self.running
             .keys()
@@ -427,6 +437,13 @@ impl Jobs {
         self.generate.poll();
         self.relight.poll();
         self.mesh.poll();
+    }
+
+    #[cfg(test)]
+    pub fn finish_running(&mut self) {
+        self.generate.finish_running();
+        self.relight.finish_running();
+        self.mesh.finish_running();
     }
 
     pub fn reset_counts(&mut self) {
