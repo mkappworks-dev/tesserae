@@ -166,11 +166,14 @@ smaller than that is not smoothed. The generator keeps to half the cap,
 ## LOD
 
 Geometric rings, built in step 6
-([ADR-0011](docs/adr/0011-coarse-levels-are-derived.md)). Level 0 covers
-`view_distance_m` (192 m); level k >= 1 has Voxels and Cells `2^k` times larger
-and an outer distance of `u * 2^k`, clamped to the reach. `u` and the reach are
-the Quality curve, a Player's choice the Server clamps to the view distance and
-to the Game's ceiling `lod_distance_m`, 8192 m by default
+([ADR-0011](docs/adr/0011-coarse-levels-are-derived.md)). A coarse Chunk nothing
+changed reaches is also kept in the World's coarse cache, so a return reads it
+instead of generating it again
+([ADR-0040](docs/adr/0040-coarse-chunks-nothing-changed-are-cached-beside-the-world.md)).
+Level 0 covers `view_distance_m` (192 m); level k >= 1 has Voxels and Cells
+`2^k` times larger and an outer distance of `u * 2^k`, clamped to the reach. `u`
+and the reach are the Quality curve, a Player's choice the Server clamps to the
+view distance and to the Game's ceiling `lod_distance_m`, 8192 m by default
 ([ADR-0036](docs/adr/0036-the-quality-curve-is-a-player-preference-the-server-clamps.md)):
 Low is the doubling from the view distance to the Game's own reach (4096 m by
 default), Medium, the default, 6 Chunks (`u` 192 m) to 6 km, and High 12 Chunks

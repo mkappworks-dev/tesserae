@@ -200,6 +200,11 @@ single trees to read: the share of its column that level 0's trees would cover,
 from the same Biome and density fields, shown as a canopy rather than as
 Impostors.
 
+**Coarse cache** — the coarse Chunks nothing changed reaches, kept on disk in
+the World's folder so a return reads them instead of generating them again
+(ADR-0040). Disposable and never save data: keyed by everything a coarse Chunk
+depends on, and emptied when any of it differs. _Avoid_: LOD save
+
 **Coarse agreement** — a coarse column answers water or land, and its top
 Material, as level 0 does at that column's centre in metres.
 
