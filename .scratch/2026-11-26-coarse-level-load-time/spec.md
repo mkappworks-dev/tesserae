@@ -95,6 +95,13 @@ are dropped.
 - **Q16. Order from here:** 05 (the pool's size, in a presented window),
   then 08 (B: level 1's repeated surface queries), then the PR, on this
   branch, in a new session.
+- **Q17. A second place** checks the chosen thread count and 08 after both:
+  3 rounds each, same seed, a spawn in dense forest with a Settlement in
+  reach.
+- **Q18. Ticket 05's runs** are presented borderless on the 144 Hz monitor at
+  2560x1440, with the screen unlocked.
+- **Q19. 5 async threads:** half the cores, at most 5. The fill at High ends
+  21% sooner for 0.4 ms of frame median; 6 cost 4 ms and a lasting p99.
 
 ## Out of scope
 
