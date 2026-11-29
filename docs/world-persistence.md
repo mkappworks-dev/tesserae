@@ -31,6 +31,13 @@ World. Like the sidecar it is display data, not World state: nothing loads it, a
 missing or unreadable one shows the neutral picture, so the Server stays the
 sole authority ([ADR-0002](adr/0002-client-server-from-day-one.md)).
 
+The Server keeps a `coarse-cache` folder beside the commits: the coarse Chunks
+nothing changed reaches, one pack per LOD level and a key file
+([ADR-0040](adr/0040-coarse-chunks-nothing-changed-are-cached-beside-the-world.md)).
+It is not World state either. The save never reads it, a key that differs from
+what the World opens with empties it, past about 256 MB it starts again, and
+deleting it costs one full coarse fill on the next open.
+
 Create writes the folder and a `pending` sidecar, then restarts on it. A folder
 without commits takes its UUID, seed and Voxel size from that sidecar and writes
 its first commit at once; any other folder without a save is refused rather than

@@ -23,7 +23,7 @@ flowchart TB
             MODJOBS["Owned asynchronous Mod Jobs"]
             QUEUE["Fair pending Command queues"]
             STATE["World state"]
-            STREAM["Chunk streaming<br/>+ LOD rings<br/><i>coarse levels derived,<br/>never stored</i>"]
+            STREAM["Chunk streaming<br/>+ LOD rings<br/><i>coarse levels derived,<br/>cached, never saved</i>"]
             JOBS["Jobs on the async<br/>compute pool"]
         end
         subgraph CLI["Client — never mutates state"]
@@ -398,7 +398,7 @@ tesserae/
 │           ├── server/         the sole authority over World state         ▸ 3
 │           │   ├── world_state.rs  Chunk store — mutators Server-private    ▸ 3
 │           │   ├── streaming.rs    rings, dispatch and landing              ▸ 3
-│           │   ├── lod.rs          coarse levels: derived Chunks, LodStore  ▸ 6
+│           │   ├── lod.rs          coarse levels: derived, cached, LodStore ▸ 6
 │           │   ├── lod_rings.rs    one level's shells, with a hole inside   ▸ 6
 │           │   ├── jobs.rs         jobs on the async compute pool           ▸ 3
 │           │   ├── mods.rs         Mod Jobs, fair queues and tick drain      ▸ 7

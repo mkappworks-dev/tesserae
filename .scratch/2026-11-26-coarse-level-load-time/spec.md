@@ -112,7 +112,8 @@ are dropped.
   rounds (08), so it is not worth its code.
 - **Q24. After this branch,** on `tech/coarse-level-cache`: keeping the
   coarse levels (02) first, then exact savings from a new profile, then the
-  look changes of Q21 only if those run out.
+  look changes of Q21 only if those run out. See
+  [Coarse-level cache](../2026-11-29-coarse-level-cache/spec.md).
 
 ## Out of scope
 

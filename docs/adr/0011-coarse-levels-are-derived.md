@@ -131,3 +131,10 @@ From step 22 a coarse column answers water or land and its top Material as level
 0 does at its centre, replacing the half-Voxel lowering above, and coarse levels
 stand trees and Structures as Impostors or Canopy cover. See
 [ADR-0035](0035-a-coarse-level-draws-level-0s-answer.md).
+
+## Amended by ADR-0040
+
+A coarse Chunk that nothing changed reaches is read from a disposable cache
+beside the World instead of generated again on a return, and is still never
+saved or edited. See
+[ADR-0040](0040-coarse-chunks-nothing-changed-are-cached-beside-the-world.md).

@@ -350,6 +350,59 @@ impl Chunk {
     pub fn heap_bytes(&self) -> usize {
         self.storage.heap_bytes()
     }
+
+    /// The storage as it is packed, for a copy that must read back with the
+    /// same packing: [`Chunk::from_packed`] of this is [`Chunk::same_packing`].
+    pub fn packed(&self) -> Packed<'_> {
+        match &self.storage {
+            Palette::Uniform(v) => Packed::Uniform(*v),
+            Palette::Indexed {
+                palette,
+                bits,
+                words,
+            } => Packed::Indexed {
+                palette,
+                bits: *bits,
+                words,
+            },
+        }
+    }
+
+    /// `None` unless the parts are what [`Chunk::packed`] can hand out: the
+    /// width the palette's length takes, a whole Chunk of words, and no index
+    /// past the palette.
+    pub fn from_packed(palette: Vec<Voxel>, bits: u8, words: Vec<u64>) -> Option<Chunk> {
+        if palette.is_empty()
+            || palette.len() > 1 << 16
+            || bits != bits_for(palette.len())
+            || words.len() != words_for(bits)
+        {
+            return None;
+        }
+        if palette.len() < 1 << bits
+            && (0..CHUNK_VOLUME).any(|i| read_index(&words, bits, i) >= palette.len())
+        {
+            return None;
+        }
+        Some(Chunk {
+            storage: Palette::Indexed {
+                palette,
+                bits,
+                words,
+            },
+        })
+    }
+}
+
+/// See [`Chunk::packed`].
+#[derive(Clone, Copy, Debug)]
+pub enum Packed<'a> {
+    Uniform(Voxel),
+    Indexed {
+        palette: &'a [Voxel],
+        bits: u8,
+        words: &'a [u64],
+    },
 }
 
 /// What [`Chunk::air`] becomes after a run of [`Chunk::set`]s, recorded and

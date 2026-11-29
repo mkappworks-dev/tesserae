@@ -21,6 +21,7 @@ use bevy::prelude::*;
 
 use crate::session::SessionApp;
 use tesserae_core::climate::SurfacePlantKind;
+use tesserae_core::coarse_cache;
 use tesserae_core::lod::{
     Child, Coarse, TreeMaterials, UnderWater, Waterline, canopy_candidates, coarse_light_in,
     coarsen_structure_parts, coarsen_tree_parts, downsample_changed, stand_canopy_cover,
@@ -78,6 +79,10 @@ pub(in crate::server) struct LodBudget {
     /// how soon the field fills. At 8 Low's field filled in 5.8 s against 10.2, level 0
     /// unmoved; 16 took the worst tick from 6 to 10.5 ms.
     pub idle_scale: usize,
+    /// What `idle_scale` is for `landed_per_tick`. Half of it: a cached return (ADR-0040) lands
+    /// a job within its tick, and at 8 its frame median was 2.3 ms over an uncached one for the
+    /// 5 s it fills; at 4, alike, for 3.5 s more fill (ticket 08).
+    pub idle_landed_scale: usize,
 }
 
 #[cfg(any(feature = "dev", feature = "profiling"))]
@@ -96,8 +101,12 @@ impl LodBudget {
                     mesh: d,
                 };
                 self.idle_scale = n.get(4).copied().unwrap_or(self.idle_scale);
+                self.idle_landed_scale = n.get(5).copied().unwrap_or(self.idle_landed_scale);
             } else {
-                warn!("TESSERAE_LOD_BUDGET needs four counts and an idle scale, got {v:?}");
+                warn!(
+                    "TESSERAE_LOD_BUDGET needs four counts, then idle scales for flight and \
+                     landing, got {v:?}"
+                );
             }
         }
         self
@@ -123,6 +132,7 @@ impl Default for LodBudget {
                 mesh: 16,
             },
             idle_scale: IDLE_SCALE,
+            idle_landed_scale: IDLE_LANDED_SCALE,
         }
     }
 }
@@ -132,19 +142,20 @@ impl LodBudget {
         if level_zero_in_flight > 0 {
             return self;
         }
-        let scale = |c: LodCounts| LodCounts {
-            generate: c.generate.saturating_mul(self.idle_scale),
-            mesh: c.mesh.saturating_mul(self.idle_scale),
+        let scale = |c: LodCounts, by: usize| LodCounts {
+            generate: c.generate.saturating_mul(by),
+            mesh: c.mesh.saturating_mul(by),
         };
         LodBudget {
-            in_flight: scale(self.in_flight),
-            landed_per_tick: scale(self.landed_per_tick),
+            in_flight: scale(self.in_flight, self.idle_scale),
+            landed_per_tick: scale(self.landed_per_tick, self.idle_landed_scale),
             ..self
         }
     }
 }
 
 const IDLE_SCALE: usize = 8;
+const IDLE_LANDED_SCALE: usize = 4;
 
 /// From this level up an untouched coarse Chunk is generated at its own Voxel size with no
 /// caves, one height per column, instead of downsampled from eight children: captures show
@@ -156,6 +167,13 @@ const COLUMNS_FROM: u32 = 3;
 /// times; this fills it 13% sooner. Keeping all of them, about 700 at High, would cost 136 MB
 /// (ticket 07 of `.scratch/2026-11-26-coarse-level-load-time/`).
 const COARSE_SETTLEMENTS_KEPT: usize = 512;
+
+/// What the coarse code makes, for ADR-0040's cache key. Moves only with
+/// `the_coarse_cache_version_moves_with_what_coarse_jobs_make`'s digest, which fails until it does.
+pub(in crate::server) const COARSE_CACHE_VERSION: u32 = 1;
+
+/// ADR-0040: about 24 fills at High around different places.
+const COARSE_CACHE_BYTES: u64 = 256 << 20;
 
 /// How far levels are made, so a dev or profiling run can compare against what ships.
 /// From level `from` up, a coarse Chunk is generated at its own Voxel size instead of
@@ -239,9 +257,11 @@ fn level_one_cells(world: &WorldSettings) -> usize {
 /// level is never anyone's child, so there is one fewer source than levels.
 #[derive(Resource)]
 pub(in crate::server) struct LodGenerators {
-    sources: Vec<Worldgen>,
+    /// Behind an `Arc` because every job takes its own, hundreds a tick on a cached return
+    /// (ticket 08), and a clone of the generator itself copies its tables.
+    sources: Vec<Arc<Worldgen>>,
     /// `direct[k - 1]` makes an untouched level-k Chunk itself: from [`COLUMNS_FROM`] up.
-    direct: Vec<Option<Worldgen>>,
+    direct: Vec<Option<Arc<Worldgen>>>,
     /// Level 0 with its features and Templates, asked for draws only, never a Chunk. It shares
     /// its column cache with `sources[0]`, so nothing coarse touches level 0's.
     placement: Arc<Worldgen>,
@@ -251,6 +271,8 @@ pub(in crate::server) struct LodGenerators {
     built: Arc<[MaterialId]>,
     answers: Arc<Answers>,
     derived: Arc<Derived>,
+    /// ADR-0040's, for a persistent World on the shipped coarse generators.
+    cache: Option<Arc<coarse_cache::Store>>,
 }
 
 impl LodGenerators {
@@ -259,7 +281,8 @@ impl LodGenerators {
             level_zero
                 .clone()
                 .with_own_caches(level_one_cells(world))
-                .keeping_settlements(COARSE_SETTLEMENTS_KEPT),
+                .keeping_settlements(COARSE_SETTLEMENTS_KEPT)
+                .keeping_drainage_answers(),
         );
         // Level 1 is the downsample of a level 0 without features, so a pair of them cannot win
         // a coarse Voxel's vote.
@@ -277,7 +300,7 @@ impl LodGenerators {
                 } else {
                     Worldgen::new(world.seed, world.voxel_size * level_scale(j), coarse)
                 };
-                source.sharing(&placement)
+                Arc::new(source.sharing(&placement))
             })
             .collect();
         let trees = tree_materials(&level_zero.params());
@@ -291,6 +314,7 @@ impl LodGenerators {
             built,
             answers: Arc::default(),
             derived: Arc::default(),
+            cache: None,
         };
         generators.direct = generators.made_directly(world, COLUMNS_FROM, false);
         generators
@@ -298,6 +322,9 @@ impl LodGenerators {
 
     #[cfg(any(feature = "dev", feature = "profiling", test))]
     pub fn with_probe(mut self, world: &WorldSettings, probe: FarProbe) -> Self {
+        if probe != FarProbe::SHIPPED {
+            self.cache = None;
+        }
         self.direct = match probe {
             FarProbe::Off => Vec::new(),
             FarProbe::Direct { from } => self.made_directly(world, from, true),
@@ -311,7 +338,7 @@ impl LodGenerators {
         world: &WorldSettings,
         from: u32,
         caves: bool,
-    ) -> Vec<Option<Worldgen>> {
+    ) -> Vec<Option<Arc<Worldgen>>> {
         let Some(level_zero) = self.sources.first() else {
             return Vec::new();
         };
@@ -326,13 +353,13 @@ impl LodGenerators {
                         ores: if caves { p.ores } else { OreTable::default() },
                         ..p
                     };
-                    Worldgen::new(world.seed, voxel_m, params)
+                    Arc::new(Worldgen::new(world.seed, voxel_m, params))
                 })
             })
             .collect()
     }
 
-    fn direct(&self, level: u32) -> Option<&Worldgen> {
+    fn direct(&self, level: u32) -> Option<&Arc<Worldgen>> {
         self.direct.get(Plan::index(level))?.as_ref()
     }
 
@@ -340,7 +367,7 @@ impl LodGenerators {
     fn makers(&self, level: u32) -> Makers<'_> {
         Makers {
             source: &self.sources[Plan::index(level)],
-            direct: self.direct(level),
+            direct: self.direct(level).map(Arc::as_ref),
             level_zero: &self.sources[0],
             placement: &self.placement,
             trees: &self.trees,
@@ -367,6 +394,15 @@ impl LodGenerators {
     /// How many levels there are, level 0 included.
     pub fn levels(&self) -> u32 {
         self.sources.len() as u32 + 1
+    }
+
+    pub fn with_cache(mut self, dir: std::path::PathBuf, key: String) -> Self {
+        self.cache = Some(Arc::new(coarse_cache::Store::new(
+            dir,
+            key,
+            COARSE_CACHE_BYTES,
+        )));
+        self
     }
 }
 
@@ -859,9 +895,13 @@ fn open_lod_generators(
     settings: Res<StreamingSettings>,
     declared: Res<super::quality::DeclaredStreaming>,
     generator: Res<WorldGenerator>,
+    persistence: Option<Res<super::persistence::Persistence>>,
 ) {
     let levels = level_count(&declared.ceiling).max(level_count(&settings));
-    let generators = LodGenerators::new(&world, &generator, levels);
+    let mut generators = LodGenerators::new(&world, &generator, levels);
+    if let Some((dir, key)) = persistence.and_then(|p| p.coarse_cache(COARSE_CACHE_VERSION)) {
+        generators = generators.with_cache(dir, key);
+    }
     #[cfg(any(feature = "dev", feature = "profiling"))]
     let generators = {
         let var = |name| std::env::var(name).ok();
@@ -1413,7 +1453,7 @@ impl Derived {
 /// What a job over saved changes reads: every source, and the draws.
 #[derive(Clone)]
 pub(in crate::server) struct Persistent {
-    sources: Vec<Worldgen>,
+    sources: Vec<Arc<Worldgen>>,
     derived: Arc<Derived>,
     placement: Arc<Worldgen>,
     trees: Arc<TreeMaterials>,
@@ -2737,6 +2777,11 @@ fn dispatch(
         let canopies = Arc::clone(&generators.canopies);
         let built = Arc::clone(&generators.built);
         let answers = Arc::clone(&generators.answers);
+        // Nothing changed reaches it, so it is what the cache holds (ADR-0040).
+        let cache = generators
+            .cache
+            .clone()
+            .filter(|_| sources.is_none() && held_children.iter().all(Option::is_none));
         let tables = Arc::clone(&tables.0);
         let times = jobs.times.clone();
         let level = plan.level;
@@ -2747,7 +2792,7 @@ fn dispatch(
                 } else {
                     let makers = Makers {
                         source: &source,
-                        direct: direct.as_ref(),
+                        direct: direct.as_deref(),
                         level_zero: &level_zero,
                         placement: &placement,
                         trees: &trees,
@@ -2757,13 +2802,41 @@ fn dispatch(
                         stand_trees: true,
                         stand_structures: true,
                     };
-                    make_coarse(level, coord, makers, &held_children, &tables)
+                    let make = || make_coarse(level, coord, makers, &held_children, &tables);
+                    match cache {
+                        Some(cache) => cached(&cache, level, coord, make),
+                        None => make(),
+                    }
                 }
             })
         });
     }
     #[cfg(any(feature = "dev", feature = "profiling"))]
     tally(plans, state, &due, &given, false);
+}
+
+/// `make`'s Chunk, from the cache if it holds it, else made and kept there.
+fn cached(
+    cache: &coarse_cache::Store,
+    level: u32,
+    coord: ChunkCoord,
+    make: impl FnOnce() -> Coarse,
+) -> Coarse {
+    let at = [coord.x, coord.y, coord.z];
+    if let Some((chunk, openings)) = cache.get(level, at) {
+        return Coarse {
+            chunk,
+            overlay: ChunkOverlay::none(),
+            openings,
+        };
+    }
+    let coarse = make();
+    debug_assert!(
+        coarse.overlay.uniform() == Some(tesserae_core::Overlay::NONE),
+        "nothing changed reaches a cached Chunk, so it has no fluid or fire"
+    );
+    cache.put(level, at, &coarse.chunk, &coarse.openings);
+    coarse
 }
 
 /// Counts a tick for each level in `due`: due, and starved when the limit ran out and it got no
@@ -2917,7 +2990,7 @@ fn dispatch_meshes(
                 } else {
                     (own, around)
                 };
-                mesh_coarse(&surface, level, voxel_m, coord, &own, &around, &tables)
+                mesh_coarse(&*surface, level, voxel_m, coord, &own, &around, &tables)
             })
         });
     }
@@ -3026,6 +3099,7 @@ mod tests {
                 mesh: usize::MAX,
             },
             idle_scale: 1,
+            idle_landed_scale: 1,
         }
     }
 
@@ -3186,7 +3260,7 @@ mod tests {
             let around: [Shown; 6] = around.try_into().unwrap_or_else(|_| unreachable!());
             let own = store.shown(level, coord).expect("held");
             mesh_coarse(
-                surface,
+                &**surface,
                 level,
                 voxel_m,
                 coord,
@@ -3790,7 +3864,7 @@ mod tests {
     }
 
     #[test]
-    fn the_caps_scale_only_once_level_zero_has_nothing_in_flight() {
+    fn the_caps_scale_only_once_level_zero_has_nothing_in_flight_and_landing_by_its_own() {
         let mut h = harness_with(
             lod_settings(),
             LodBudget {
@@ -3803,6 +3877,7 @@ mod tests {
                     ..unlimited().landed_per_tick
                 },
                 idle_scale: 4,
+                idle_landed_scale: 2,
             },
         );
         h.lod_on_private_pool();
@@ -3825,8 +3900,11 @@ mod tests {
         }
         h.lod_tick();
         let (dispatched, landed) = h.lod_jobs().generate.counts();
-        assert_eq!(landed, 5, "up to 8 may land once idle");
-        assert_eq!(dispatched, 20, "the idle cap refills to 20");
+        assert_eq!(landed, 4, "up to 4 may land once idle, by its own scale");
+        assert_eq!(
+            dispatched, 19,
+            "the idle cap refills to 20 round the one left"
+        );
         assert_eq!(h.lod_jobs().generate.in_flight(), 20);
     }
 
@@ -3844,6 +3922,7 @@ mod tests {
                     ..unlimited().landed_per_tick
                 },
                 idle_scale: 1,
+                idle_landed_scale: 1,
             },
         );
         h.lod_on_private_pool();
@@ -5978,6 +6057,7 @@ mod tests {
     }
 
     mod biomes;
+    mod cache;
     mod canopy;
     mod curve;
     mod held;
