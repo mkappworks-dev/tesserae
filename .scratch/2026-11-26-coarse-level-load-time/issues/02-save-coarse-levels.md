@@ -1,6 +1,6 @@
 # 02: Keep the coarse levels with the World
 
-Status: ready-for-human
+Status: done
 
 Blocked by: 05, 06
 
@@ -34,3 +34,7 @@ Its disk cost per World is measured before that call.
 2026-11-28: 03 measured a return at 58 to 74 s, as long as a new World, and
 170 to 200 s of generate time per load; neither 05 nor 06 removes that
 (spec, Q13). The ADR-0011 amendment is the user's call.
+
+2026-11-29: closed here; the user picked it as the first part of a new
+spec on `tech/coarse-level-cache` (Q24), with the measurements and the
+ADR-0011 amendment before any code.

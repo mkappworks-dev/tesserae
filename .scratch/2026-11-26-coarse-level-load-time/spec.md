@@ -1,6 +1,6 @@
 # Coarse-level load time
 
-Status: ready-for-agent
+Status: done
 
 Source: branch `tech/coarse-level-load-time`, on `main` at `dcf63f45` (#79).
 Raised by ticket 08 of
@@ -110,6 +110,9 @@ are dropped.
   waits on those numbers and before/after captures.
 - **Q23. Canopy cover's outline check is dropped:** within noise over five
   rounds (08), so it is not worth its code.
+- **Q24. After this branch,** on `tech/coarse-level-cache`: keeping the
+  coarse levels (02) first, then exact savings from a new profile, then the
+  look changes of Q21 only if those run out.
 
 ## Out of scope
 
