@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-Blocked by: 03
+Blocked by: 03, 08
 
 Spec: [Coarse-level cache](../spec.md).
 

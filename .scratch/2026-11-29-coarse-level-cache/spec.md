@@ -83,6 +83,9 @@ The user's decision Q24: all three, in this order.
   measured again in 03; if it holds, the fix is landing fewer coarse Chunks a
   frame on a return.
 - **Q30. ADR-0040 accepted** with Q25 to Q29.
+- **Q31. The frame during a cached return is fixed next** (08), before 04:
+  profiled first, then fewer Chunks landed a frame or the work moved, as the
+  profile shows.
 
 ## Out of scope
 
