@@ -261,6 +261,71 @@ type BaseRow = dyn Fn([f32; 4], [f32; 4]) -> [f32; 4] + Send + Sync;
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
+/// About 80% of asks repeat one exactly, most of them soon: 65 536 slots a thread (2.3 MB) answered 60% of
+/// a fill's, 4 096 slots 42% and a million 66% (ticket 09 of the coarse-level cache spec).
+const ANSWERED_SLOTS: usize = 1 << 16;
+
+/// A `wet` ask by its bits. `solve` tells one [`Drainage`] from another, which never share an id,
+/// and is never 0, so an all-zero [`Kept`] is an empty slot.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Ask {
+    solve: u64,
+    at: [u32; 3],
+}
+
+impl Ask {
+    fn slot(self) -> usize {
+        let [x, z, ground] = self.at.map(u64::from);
+        let h = (x.wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            ^ z.wrapping_mul(0xc2b2_ae3d_27d4_eb4f)
+            ^ ground.rotate_left(17)
+            ^ self.solve)
+            .wrapping_mul(0x2545_f491_4f6c_dd1d);
+        (h >> (64 - ANSWERED_SLOTS.trailing_zeros())) as usize
+    }
+}
+
+/// An [`Ask`] and its [`Wet`] as words: the solve's two halves, the three asked, whether there is
+/// a level and its bits, then the two cuts.
+type Kept = [u32; 9];
+
+trait KeptAnswer {
+    fn of(ask: Ask, wet: Wet) -> Self;
+    fn answer(&self, ask: Ask) -> Option<Wet>;
+}
+
+impl KeptAnswer for Kept {
+    fn of(ask: Ask, wet: Wet) -> Self {
+        let [x, z, ground] = ask.at;
+        [
+            ask.solve as u32,
+            (ask.solve >> 32) as u32,
+            x,
+            z,
+            ground,
+            u32::from(wet.level_m.is_some()),
+            wet.level_m.map_or(0, f32::to_bits),
+            wet.cut_m.to_bits(),
+            wet.river_cut_m.to_bits(),
+        ]
+    }
+
+    fn answer(&self, ask: Ask) -> Option<Wet> {
+        let solve = u64::from(self[0]) | u64::from(self[1]) << 32;
+        (solve == ask.solve && self[2..5] == ask.at).then(|| Wet {
+            level_m: (self[5] != 0).then(|| f32::from_bits(self[6])),
+            cut_m: f32::from_bits(self[7]),
+            river_cut_m: f32::from_bits(self[8]),
+        })
+    }
+}
+
+std::thread_local! {
+    /// The last answer kept in each slot. Per thread, so no ask waits on another's lock.
+    static ANSWERED: std::cell::RefCell<Vec<Kept>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// The region this thread asked for last and whose drainage it was. A stale entry is harmless: a
 /// region is a pure function of its Drainage, so this only skips the lock and the map.
 type LastRegion = Option<(u64, [i32; 2], Arc<Region>)>;
@@ -841,6 +906,33 @@ impl Drainage {
         }
         self.place_falls(&mut nodes, key);
         Region { nodes }
+    }
+
+    /// [`Self::wet`], from this thread's answers kept: for an asker that repeats asks, as the
+    /// coarse levels do. Level 0 asks most columns once, and paid the table's misses and first
+    /// touches, 2% to 21% a Chunk in the `worldgen_v3` bench, against none of its repeats.
+    #[inline(never)]
+    pub(crate) fn wet_kept(&self, x_m: f32, z_m: f32, ground_m: f32) -> Wet {
+        let ask = Ask {
+            solve: self.id,
+            at: [x_m.to_bits(), z_m.to_bits(), ground_m.to_bits()],
+        };
+        let slot = ask.slot();
+        let kept = ANSWERED.with_borrow(|answered| answered.get(slot).copied());
+        if let Some(wet) = kept.and_then(|kept| kept.answer(ask)) {
+            return wet;
+        }
+        // Not borrowed while it is worked out, which may ask another solve.
+        let wet = self.wet(x_m, z_m, ground_m);
+        ANSWERED.with_borrow_mut(|answered| {
+            if answered.is_empty() {
+                // Zeroed pages come lazily from the system, so a thread that asks a few times
+                // pays for a few pages, not for clearing the whole table.
+                *answered = vec![[0; 9]; ANSWERED_SLOTS];
+            }
+            answered[slot] = Kept::of(ask, wet);
+        });
+        wet
     }
 
     /// The lake and river water over `(x_m, z_m)`, and how far rivers' valleys cut ground standing
@@ -1890,6 +1982,56 @@ mod tests {
         );
         let r = river_width_m(RIVER_NODES);
         assert_eq!(dig_m(r), 1.2 + 0.25 * r.sqrt(), "a river digs as it did");
+    }
+
+    #[test]
+    fn a_kept_answer_is_the_answer_worked_out_afresh() {
+        let bits = |w: Wet| {
+            (
+                w.level_m.map(f32::to_bits),
+                w.cut_m.to_bits(),
+                w.river_cut_m.to_bits(),
+            )
+        };
+        let d = drainage();
+        // Other ground and another sea, so an answer of one solve taken for the other shows.
+        let other = Drainage::new(
+            SEA_M + 9.0,
+            each(|x, z| SEA_M - 10.0 + crate::noise::fbm2(z / 700.0, x / 700.0, 5, 4) * 90.0),
+        );
+        let asks: Vec<(f32, f32, f32)> = (-120..120)
+            .flat_map(|j| (-120..120).map(move |i| (i as f32 * 7.3, j as f32 * 7.7)))
+            .flat_map(|(x, z)| {
+                [
+                    (x, z, 1e4),
+                    (x, z, f32::MIN),
+                    (x, z, libm::sinf(x * 0.37) * 30.0),
+                ]
+            })
+            .collect();
+        let (mut wet, mut cut) = (0, 0);
+        for pass in 0..3 {
+            let mut order = asks.clone();
+            if pass == 1 {
+                order.reverse();
+            }
+            for &(x, z, ground_m) in &order {
+                let want = bits(d.wet(x, z, ground_m));
+                assert_eq!(
+                    bits(d.wet_kept(x, z, ground_m)),
+                    want,
+                    "pass {pass}: {x},{z},{ground_m}"
+                );
+                // Another solve's answer in the same slot is never taken for this one's.
+                assert_eq!(
+                    bits(other.wet_kept(x, z, ground_m)),
+                    bits(other.wet(x, z, ground_m))
+                );
+                wet += usize::from(want.0.is_some());
+                cut += usize::from(f32::from_bits(want.1) > 0.0);
+            }
+        }
+        assert!(wet > 1000 && cut > 1000, "{wet} wet, {cut} cut");
     }
 
     #[test]

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use wide::f32x4;
 
 use crate::climate::{BiomeTable, ClimateField, MAX_BIOMES, Site};
-use crate::drainage::Drainage;
+use crate::drainage::{Drainage, Wet};
 use crate::noise::{Fbm3Cache, Lanes};
 
 /// What a Game tunes of version 3's terrain, in metres. Plain `Copy` data like the rest of
@@ -732,6 +732,8 @@ pub(crate) struct Column {
 pub(crate) struct Terrain {
     base: Base,
     drainage: Arc<Drainage>,
+    /// Asks the drainage through this thread's kept answers ([`Drainage::wet_kept`]).
+    keeps_answers: bool,
 }
 
 impl Terrain {
@@ -743,6 +745,23 @@ impl Terrain {
                 let base = base.clone();
                 move |x, z| base.base_height_x4(x, z)
             })),
+            keeps_answers: false,
+        }
+    }
+
+    /// This terrain asking its drainage through each thread's kept answers: the same answers.
+    pub(crate) fn keeping_answers(self) -> Self {
+        Terrain {
+            keeps_answers: true,
+            ..self
+        }
+    }
+
+    fn wet(&self, x_m: f32, z_m: f32, ground_m: f32) -> Wet {
+        if self.keeps_answers {
+            self.drainage.wet_kept(x_m, z_m, ground_m)
+        } else {
+            self.drainage.wet(x_m, z_m, ground_m)
         }
     }
 
@@ -754,7 +773,7 @@ impl Terrain {
     /// cut into it.
     pub(crate) fn height_m(&self, x_m: f32, z_m: f32) -> f32 {
         let h = self.base.base_height_m(x_m, z_m);
-        h - self.drainage.wet(x_m, z_m, h).cut_m
+        h - self.wet(x_m, z_m, h).cut_m
     }
 
     /// A column's height and inland water from one drainage ask, which the water's level allows
@@ -771,7 +790,7 @@ impl Terrain {
 
     fn column_of(&self, x_m: f32, z_m: f32, s: Samples<f32>) -> Column {
         let base_m = self.base.base_height_of(x_m, z_m, s);
-        let wet = self.drainage.wet(x_m, z_m, base_m);
+        let wet = self.wet(x_m, z_m, base_m);
         Column {
             height_m: base_m - wet.cut_m,
             inland_m: wet.level_m,
@@ -785,7 +804,7 @@ impl Terrain {
     /// The level lake or river water stands at over a column, if any reaches it; the sea is the
     /// caller's.
     pub(crate) fn inland_water_m(&self, x_m: f32, z_m: f32) -> Option<f32> {
-        self.drainage.wet(x_m, z_m, f32::MIN).level_m
+        self.wet(x_m, z_m, f32::MIN).level_m
     }
 
     /// The Flow of the lake or river water over a column, in m/s along x and z.
@@ -1070,7 +1089,7 @@ mod tests {
     fn site_asked_apart(t: &Terrain, x_m: f32, z_m: f32) -> (Site, (f32, f32)) {
         let f = t.base.fields(x_m, z_m);
         let h = t.base.base_height_m(x_m, z_m);
-        let wet = t.drainage.wet(x_m, z_m, h);
+        let wet = t.wet(x_m, z_m, h);
         let river_m = wet.river_cut_m;
         let altitude_m = h - wet.cut_m - t.base.sea_m;
         let coast_m = (f.continent - COAST_CONTINENT) * t.base.continent_size_m * COAST_M_PER_UNIT;

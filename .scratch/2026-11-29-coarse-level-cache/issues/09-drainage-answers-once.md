@@ -1,6 +1,6 @@
 # 09: A column's drainage is worked out once
 
-Status: ready-for-agent
+Status: done
 
 Blocked by: 04
 
@@ -29,3 +29,30 @@ function of those. Level 0's generation and the map gain too.
   with the table and without it, bit-identical.
 - The `structures` and `worldgen_v3` benches at every Voxel size they
   cover, and an A/B of a new World against `340859fc` per the spec.
+
+## Comments
+
+2026-11-29: built as 04 described, but kept to the coarse levels: the
+placement generator's terrain, which every coarse source shares, asks
+`Drainage::wet_kept`; level 0's asks `wet` as before. Asked through the
+table on every thread, level 0 was 2 to 21% slower a Chunk in the
+`worldgen_v3` bench (each case is a fresh process: the table's first
+touches and misses, with almost no repeats); with a thread-local switch
+round the coarse jobs, 1 to 2%; as a field on the terrain, 1.0 to 1.5% over
+15 rounds, against an A/A of the old build within 0.7%. The user accepted
+that (Q35). The `structures` bench, five alternating rounds at 1, 0.5 and
+0.25 m with the table on every thread, was unchanged to 12% faster.
+
+Five rounds of a new World at High against `340859fc`, sides taking turns,
+host load 8 to 12, in `/tmp/coarse-load/s09`:
+
+| Side   | Coarse settled     | Level 0 settled | CPU s     | Frame median |
+| ------ | ------------------ | --------------- | --------- | ------------ |
+| before | 36.2 - 39.9 (37.1) | 4.1 - 5.2 (4.5) | 293 - 312 | 8.1 - 9.2 ms |
+| kept   | 29.0 - 31.6 (30.2) | 3.6 - 4.1 (3.8) | 271 - 284 | 8.2 - 9.0 ms |
+
+- The far land is whole 19% sooner and level 0 settles 0.7 s sooner; the
+  process's CPU is 8% less; the frame, 10 to 40 s, alike.
+- Test: `a_kept_answer_is_the_answer_worked_out_afresh`, about 170 000
+  asks in three passes and two orders, kept and afresh bit-identical, with
+  another solve sharing the table.

@@ -94,6 +94,8 @@ The user's decision Q24: all three, in this order.
   05); C, building level 1 from columns, moves to 07 as a look change; D,
   keeping more Settlements, is measured again after A and B and its memory
   put to the user (10).
+- **Q35. Level 0's 1 to 1.5% in the `worldgen_v3` bench is accepted** for
+  09's coarse fill 19% sooner, level 0 settling sooner in the game too.
 
 ## Out of scope
 

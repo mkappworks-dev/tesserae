@@ -1458,6 +1458,14 @@ impl Worldgen {
         self
     }
 
+    /// This generator, and any [`Self::sharing`] its terrain, keeping each thread's drainage
+    /// answers: about 80% of the coarse levels' asks repeat one exactly. What it answers is
+    /// unchanged; level 0, which seldom repeats one, is slower for the table.
+    pub fn keeping_drainage_answers(mut self) -> Self {
+        self.terrain = self.terrain.keeping_answers();
+        self
+    }
+
     /// Whether the two read and fill one column cache.
     pub fn shares_columns_with(&self, other: &Worldgen) -> bool {
         Arc::ptr_eq(&self.columns, &other.columns)

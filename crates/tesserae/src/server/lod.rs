@@ -281,7 +281,8 @@ impl LodGenerators {
             level_zero
                 .clone()
                 .with_own_caches(level_one_cells(world))
-                .keeping_settlements(COARSE_SETTLEMENTS_KEPT),
+                .keeping_settlements(COARSE_SETTLEMENTS_KEPT)
+                .keeping_drainage_answers(),
         );
         // Level 1 is the downsample of a level 0 without features, so a pair of them cannot win
         // a coarse Voxel's vote.
