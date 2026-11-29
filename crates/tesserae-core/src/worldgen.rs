@@ -1293,12 +1293,21 @@ impl RawColumns for Asked<'_> {
     }
 }
 
-/// Each raw column asked once, by its point's bits: a search over a patch of ground asks every
-/// column again as each of its four neighbours' neighbour. One drainage ask answers both the
-/// ground and the water level, as `Terrain::column` gives both bit for bit.
+/// Each raw column's water level and ground asked once, by its point's bits: a search over a
+/// patch of ground asks every column again as each of its four neighbours' neighbour. A
+/// neighbour's ground is asked only where its water could stand over the column, as [`Asked`]
+/// does, since below 1 m a point's neighbours are off the search's metre lattice and seldom its
+/// own points. `Terrain::column` gives the level and ground bit for bit as asked apart.
 pub(super) struct KeptColumns<'a> {
     worldgen: &'a Worldgen,
-    kept: HashMap<[u32; 2], (f32, Option<f32>)>,
+    kept: HashMap<[u32; 2], Kept>,
+}
+
+/// What [`KeptColumns`] has asked of one column so far.
+#[derive(Default)]
+struct Kept {
+    ground_m: Option<f32>,
+    level_m: Option<Option<f32>>,
 }
 
 impl<'a> KeptColumns<'a> {
@@ -1312,18 +1321,34 @@ impl<'a> KeptColumns<'a> {
 
 impl RawColumns for KeptColumns<'_> {
     fn own(&mut self, [x_m, z_m]: [f32; 2]) -> (f32, Option<f32>) {
-        *self
-            .kept
-            .entry([x_m.to_bits(), z_m.to_bits()])
-            .or_insert_with(|| self.worldgen.raw_column(x_m, z_m))
+        let kept = self.kept.entry([x_m.to_bits(), z_m.to_bits()]).or_default();
+        if let Kept {
+            ground_m: Some(ground_m),
+            level_m: Some(level_m),
+        } = *kept
+        {
+            return (ground_m, level_m);
+        }
+        let (ground_m, level_m) = self.worldgen.raw_column(x_m, z_m);
+        *kept = Kept {
+            ground_m: Some(ground_m),
+            level_m: Some(level_m),
+        };
+        (ground_m, level_m)
     }
 
-    fn level_m(&mut self, p: [f32; 2]) -> Option<f32> {
-        self.own(p).1
+    fn level_m(&mut self, [x_m, z_m]: [f32; 2]) -> Option<f32> {
+        let kept = self.kept.entry([x_m.to_bits(), z_m.to_bits()]).or_default();
+        *kept
+            .level_m
+            .get_or_insert_with(|| self.worldgen.water_level_m(x_m, z_m))
     }
 
-    fn ground_m(&mut self, p: [f32; 2]) -> f32 {
-        self.own(p).0
+    fn ground_m(&mut self, [x_m, z_m]: [f32; 2]) -> f32 {
+        let kept = self.kept.entry([x_m.to_bits(), z_m.to_bits()]).or_default();
+        *kept
+            .ground_m
+            .get_or_insert_with(|| self.worldgen.terrain.height_m(x_m, z_m))
     }
 }
 
