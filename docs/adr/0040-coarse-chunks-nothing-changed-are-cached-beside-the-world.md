@@ -48,14 +48,14 @@ nothing on the main thread waits on the disk.
 
 ## Consequences
 
-- **A return reads instead of generating**: in three rounds at High, the land
-  past level 0 was whole after 9 to 17 s against 36 to 41 s. A new World pays
-  about 1.5 s of worker time in 170 to write, within noise.
-- **Meshing now binds a return.** Coarse meshes are not cached; about 40 s of
-  worker time is left, which is the 9 s a lightly loaded return takes on 5
-  threads.
-- **The frame is dearer while a faster fill runs**, as more lands each second: a
-  median of about 16 ms against 10 under host load, alike after the fill.
+- **A return reads instead of generating**: at High the land past level 0 is
+  whole after about 12 s against 33 s, and a new World pays nothing measurable
+  to write. Coarse meshes are not cached, and meshing is most of what a return
+  still costs the workers.
+- **A cached return would land faster than the frame affords**: at the idle
+  caps' 8 times, its frame median was 1 to 2 ms over an uncached return's while
+  it filled. Coarse Chunks therefore land at 4 times while level 0 is idle, and
+  still fly at 8; a new World, whose fill the workers bind, is alike either way.
 - **About 11 MB on disk per High fill around one place**, more as the Player
   explores; past about 256 MB the cache starts again, with no eviction of single
   Chunks. A key that changes, a new engine release whose coarse output differs,
