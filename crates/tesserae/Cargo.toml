@@ -41,3 +41,7 @@ muda = { version = "0.19", default-features = false }
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSApplication", "NSImage", "NSResponder"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["NSData", "NSProcessInfo", "NSString"] }
+
+[dev-dependencies]
+# Bevy's own version, to build a window handle with no window behind it.
+raw-window-handle = "0.6"
