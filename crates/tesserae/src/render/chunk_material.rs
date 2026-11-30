@@ -92,6 +92,9 @@ pub struct WaterView {
     pub flow_fade_m: Vec4,
     /// x and y: where the Wind blows toward; z: its strength, 0 to 1.
     pub wind: Vec4,
+    /// x: the fog's reach in metres; y: its [`FogSettings::power`](super::fog::FogSettings).
+    /// Every layer fogs, so every layer's material carries it.
+    pub fog: Vec4,
 }
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]

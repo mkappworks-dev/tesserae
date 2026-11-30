@@ -173,7 +173,7 @@ pub(super) fn plugin(app: &mut App) {
 type TerrainCamera = (With<Camera3d>, Without<AtlasCamera>, Without<HandCamera>);
 
 #[derive(Resource, Default)]
-struct Submersion {
+pub(crate) struct Submersion {
     /// The fluid the cameras are swapped to, or `None` while they show the dry fog.
     under: Option<MaterialId>,
     hues: HashMap<MaterialId, [f32; 3]>,
@@ -182,6 +182,13 @@ struct Submersion {
     repaint: bool,
     /// The ambient light the fluid was last shaded by.
     ambient: Option<Light>,
+}
+
+impl Submersion {
+    /// Whether the cameras show a fluid's fog in place of the dry one.
+    pub(crate) fn under(&self) -> bool {
+        self.under.is_some()
+    }
 }
 
 /// The dry fog and sky, which the cameras go back to and which a change in

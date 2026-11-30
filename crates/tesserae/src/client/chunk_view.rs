@@ -333,10 +333,11 @@ type ViewSettings<'w> = (
 );
 
 /// Keeps what water reflects in step with the sky's zenith, where its Flow fades with the reach,
-/// and the Wind its waves run along. Only the blended layer draws water.
+/// the Wind its waves run along, and how the fog closes in on the reach, which every layer draws.
 fn follow_view(
     (settings, streaming, world): ViewSettings,
     (terrain, wind): (Res<TerrainMaterial>, Res<CurrentWind>),
+    submersion: Option<Res<super::underwater::Submersion>>,
     mut materials: ResMut<Assets<ChunkMaterial>>,
 ) {
     let (Some(settings), Some(streaming)) = (settings, streaming) else {
@@ -349,22 +350,34 @@ fn follow_view(
     let wind = wind.0.map_or(Vec4::ZERO, |w| {
         Vec4::new(w.toward[0], w.toward[1], w.strength, 0.0)
     });
-    let Some(now) = materials.get(&terrain.blended) else {
-        return;
+    let reach_m = crate::render::fog::reach_m(streaming.view_distance_m, streaming.lod_distance_m);
+    // A fluid's fog is sized to the fluid's range, not the reach, and keeps its own curve.
+    let power = if submersion.is_some_and(|s| s.under()) {
+        2.0
+    } else {
+        settings.power
     };
-    let view = &now.extension.water_view;
-    if (view.zenith - zenith).abs().max_element() <= ZENITH_STEP
-        && view.flow_fade_m == flow_fade_m
-        && view.wind == wind
-    {
-        return;
-    }
-    if let Some(mut material) = materials.get_mut(&terrain.blended) {
-        material.extension.water_view = WaterView {
-            zenith,
-            flow_fade_m,
-            wind,
+    let fog = Vec4::new(reach_m, power, 0.0, 0.0);
+    for handle in terrain.all() {
+        let Some(now) = materials.get(handle) else {
+            continue;
         };
+        let view = &now.extension.water_view;
+        if (view.zenith - zenith).abs().max_element() <= ZENITH_STEP
+            && view.flow_fade_m == flow_fade_m
+            && view.wind == wind
+            && view.fog == fog
+        {
+            continue;
+        }
+        if let Some(mut material) = materials.get_mut(handle) {
+            material.extension.water_view = WaterView {
+                zenith,
+                flow_fade_m,
+                wind,
+                fog,
+            };
+        }
     }
 }
 
