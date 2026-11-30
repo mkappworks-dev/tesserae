@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Review captures from the fixed-Eye fixtures: one picture per fixture and Time
+of day, or a short recording, rendered offscreen at the frame runner's aims.
+
+    scripts/capture-fixtures --binary target/release/tesserae /tmp/tesserae-look-review/01 \\
+        --fixtures horizon-temperate shafts --times noon dusk [--record 4] [--env K=V ...]
+
+Writes `<fixture>-<time>.png`, or `<fixture>-<time>.mp4` with `--record`, into
+the output folder. Captures are for review only: keep them in one folder under
+/tmp, never in the repository. The binary needs `profiling`, which places the
+Eyes and holds the clock; `dev` as well for a `dev`-only switch passed with
+`--env`, such as `TESSERAE_FOG_OPACITY`.
+"""
+import argparse
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+RUNNER = runpy.run_path(str(ROOT / 'scripts/profile-frames'))
+# Noon, the Day curve's sunrise and sunset keys, and a full-moon midnight.
+TIMES = {'noon': '12:00', 'dawn': '06:00', 'dusk': '18:00', 'night': '0 00:00'}
+# Fixtures whose Eye moves are captured where the runner's flight ends, not once still.
+MOVES = ['TESSERAE_SCREENSHOT_SPEED_M_S', 'TESSERAE_SCREENSHOT_TURN_DEG', 'TESSERAE_SCREENSHOT_DIVE_M']
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--binary', type=Path, required=True)
+    parser.add_argument('--game', type=Path, default=ROOT / 'games/terra/dist/mods')
+    parser.add_argument('--fixtures', nargs='+', required=True, choices=RUNNER['FIXTURES'])
+    parser.add_argument('--times', nargs='+', default=['noon'], choices=list(TIMES))
+    parser.add_argument('--size', default='1920x1080', metavar='WxH')
+    parser.add_argument('--record', type=float, metavar='SECONDS',
+                        help='a recording of this many seconds instead of a picture')
+    parser.add_argument('--fps', type=int, default=30)
+    parser.add_argument('--tag', default='', help='appended to each file name, e.g. "no-fog"')
+    parser.add_argument('--env', nargs='+', default=[], metavar='KEY=VALUE',
+                        help='extra engine variables, e.g. a switch under review')
+    parser.add_argument('output', type=Path)
+    args = parser.parse_args()
+    out = args.output.resolve()
+    if out == ROOT or ROOT in out.parents:
+        parser.error('captures are never kept in the repository')
+    args.output.mkdir(parents=True, exist_ok=True)
+    width, height = args.size.split('x')
+    for fixture in args.fixtures:
+        for time in args.times:
+            name = '-'.join(filter(None, [fixture, time, args.tag]))
+            frames = args.output / f'{name}.frames'
+            picture = (frames / 'frame.png') if args.record else (args.output / f'{name}.png')
+            if args.record:
+                shutil.rmtree(frames, ignore_errors=True)
+                frames.mkdir()
+            env = {k: v for k, v in os.environ.items() if not k.startswith('TESSERAE_')}
+            env.update(BEVY_ASSET_ROOT=str(ROOT), TESSERAE_MODS_DIR=str(args.game.resolve()),
+                       TESSERAE_TRUST_MODS='1', TESSERAE_PROFILE_FIXTURE=fixture,
+                       TESSERAE_TIME_OF_DAY=TIMES[time], TESSERAE_SCREENSHOT=str(picture.resolve()),
+                       TESSERAE_SCREENSHOT_OFFSCREEN='1', TESSERAE_SCREENSHOT_WIDTH=width,
+                       TESSERAE_SCREENSHOT_HEIGHT=height, TESSERAE_SCREENSHOT_SPEED_M_S='0',
+                       TESSERAE_SCREENSHOT_FLY_S='0', TESSERAE_SCREENSHOT_SETTLE_S='3',
+                       TESSERAE_SCREENSHOT_WAIT_COARSE='1')
+            motion = RUNNER['MOTION'].get(fixture, {})
+            if any(k in motion for k in MOVES):
+                env.update(TESSERAE_SCREENSHOT_FLY_AFTER_S='20', TESSERAE_SCREENSHOT_FLY_S='12',
+                           TESSERAE_SCREENSHOT_SETTLE_S='1')
+                del env['TESSERAE_SCREENSHOT_WAIT_COARSE']
+            env.update(motion)
+            if args.record:
+                env.update(TESSERAE_SCREENSHOT_RECORD_S=str(args.record),
+                           TESSERAE_SCREENSHOT_RECORD_FPS=str(args.fps))
+            for pair in args.env:
+                key, value = pair.split('=', 1)
+                env[key] = value
+            print('Capturing', name, flush=True)
+            with (args.output / f'{name}.log').open('w') as log:
+                subprocess.run([str(args.binary.resolve())], cwd=ROOT, env=env, stdout=log,
+                               stderr=subprocess.STDOUT, check=True, timeout=300)
+            if args.record:
+                subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-framerate', str(args.fps),
+                                '-i', str(frames / 'frame-%04d.png'), '-c:v', 'libx264',
+                                '-pix_fmt', 'yuv420p', '-crf', '18', str(args.output / f'{name}.mp4')],
+                               check=True)
+                shutil.rmtree(frames)
+
+
+if __name__ == '__main__':
+    main()

@@ -51,16 +51,16 @@ pub(super) fn plugin(app: &mut App) {
     if kind == "hidden-hill" {
         app.add_session_systems(FixedUpdate, into_sky.before(super::streaming::Streaming));
     }
-    if WATER_EYES_M.iter().any(|(name, _)| *name == kind) {
+    if FIXED_EYES_M.iter().any(|(name, _)| *name == kind) {
         app.add_session_systems(
             FixedUpdate,
-            to_water_eye.before(super::streaming::Streaming),
+            to_fixed_eye.before(super::streaming::Streaming),
         );
     }
 }
 
 const BUILT: [&str; 3] = ["transparency", "active", "hidden-hill"];
-const MOVED: [&str; 16] = [
+const MOVED: [&str; 22] = [
     "stationary",
     "flight",
     "sprint-flight",
@@ -77,6 +77,12 @@ const MOVED: [&str; 16] = [
     "slope",
     "estuary",
     "delta",
+    "horizon-temperate",
+    "horizon-dry",
+    "horizon-savanna",
+    "sway-meadow",
+    "sway-crops",
+    "shafts",
 ];
 /// Fixtures that need saves, so their eviction and reopening are a Persistent
 /// World's.
@@ -177,11 +183,11 @@ fn jump(
     info!("profile_fixture teleport from={eye} to={to}");
 }
 
-/// Where the water fixtures stand the Eye on Terra's default seed, found once
-/// from the Generator and kept fixed so every water ticket's captures compare
-/// the same view; `scripts/profile-frames` aims them. Off whole metres, so the
-/// Eye never sits on a Voxel plane.
-const WATER_EYES_M: [(&str, Vec3); 7] = [
+/// Where the water and look fixtures stand the Eye on Terra's default seed,
+/// found once from the Generator and kept fixed so every ticket's captures
+/// compare the same view; `scripts/profile-frames` aims them. Off whole metres,
+/// so the Eye never sits on a Voxel plane.
+const FIXED_EYES_M: [(&str, Vec3); 13] = [
     // 60 m west of the middle of a lake standing at 67.25 m, 19 m deep.
     ("lake", Vec3::new(-738.3, 69.7, 935.3)),
     // 3 m over a pool at 37.6 m, above a lip and pools falling to 32.4 m.
@@ -196,19 +202,31 @@ const WATER_EYES_M: [(&str, Vec3); 7] = [
     // widest within 10 km.
     ("estuary", Vec3::new(-2279.3, 70.3, 2825.3)),
     ("delta", Vec3::new(2585.3, 70.3, 9353.3)),
+    // Standing where the ground in view is clear of trees for 80 m, toward 40 m or more of relief
+    // between 200 m and 2 km, past level 0: a hilltop over a lake to the far shore, a shore near
+    // spawn across water to a wooded hill 500 m off, and a village across a lake.
+    ("horizon-temperate", Vec3::new(3734.4, 112.6, -3292.7)),
+    ("horizon-dry", Vec3::new(1558.4, 29.5, -828.7)),
+    ("horizon-savanna", Vec3::new(2454.4, 37.3, 1827.3)),
+    // Among the densest temperate flowers and grass within 1.3 km of spawn, and at the foot of a
+    // settlement's wheat field.
+    ("sway-meadow", Vec3::new(2567.4, 35.1, -845.6)),
+    ("sway-crops", Vec3::new(1965.4, 41.7, -1199.6)),
+    // Under the canopy of the leafiest temperate wood within 1.3 km of spawn.
+    ("shafts", Vec3::new(1381.5, 43.2, -1899.5)),
 ];
 
-/// Moves the Player to its water fixture's Eye on the first tick, before
-/// anything streams around spawn.
-fn to_water_eye(mut player: Single<&mut super::player::Player>, mut done: Local<bool>) {
+/// Moves the Player to its fixture's Eye on the first tick, before anything
+/// streams around spawn.
+fn to_fixed_eye(mut player: Single<&mut super::player::Player>, mut done: Local<bool>) {
     if std::mem::replace(&mut *done, true) {
         return;
     }
     let kind = std::env::var("TESSERAE_PROFILE_FIXTURE").unwrap_or_default();
-    let (_, to) = WATER_EYES_M
+    let (_, to) = FIXED_EYES_M
         .into_iter()
         .find(|(name, _)| *name == kind)
-        .expect("a water fixture");
+        .expect("a fixed-Eye fixture");
     player.set_eye(to);
     info!("profile_fixture {kind} eye={to}");
 }

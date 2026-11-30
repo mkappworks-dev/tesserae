@@ -35,6 +35,9 @@ const FLY_FOR_S: f32 = 6.0;
 /// How long the initial fill is given before the flight starts regardless, so a
 /// fill that never settles fails a run instead of hanging it.
 const FILL_TIMEOUT_S: f32 = 30.0;
+/// The same for a fill that waits for the coarse levels, which take several
+/// times level 0's.
+const COARSE_FILL_TIMEOUT_S: f32 = 120.0;
 /// And then long enough for the Chunks ahead to arrive and mesh.
 const SETTLE_FOR_S: f32 = 4.0;
 
@@ -64,10 +67,50 @@ struct Capture {
     fly_after_s: f32,
     /// Render to an image instead of the window; see [`render_offscreen`].
     offscreen: bool,
+    /// `TESSERAE_SCREENSHOT_WAIT_COARSE`: the fill ends when the coarse
+    /// levels have filled too, for a picture of the distance.
+    wait_coarse: bool,
     taken: bool,
     /// Whether the screenshot entity has actually been observed in the World.
     pending_seen: bool,
     frames: FrameLog,
+    recording: Option<Recording>,
+}
+
+/// `TESSERAE_SCREENSHOT_RECORD_S` turns the picture into that many seconds of
+/// frames at `TESSERAE_SCREENSHOT_RECORD_FPS`, from when the picture would
+/// have been taken, written as `<stem>-0000.png` on beside the path.
+#[derive(Clone, Copy, Debug)]
+struct Recording {
+    for_s: f32,
+    fps: f32,
+    written: u32,
+    /// Frames written later than their time, because the app drew fewer
+    /// frames a second than the recording asks for.
+    late: u32,
+}
+
+impl Recording {
+    fn frames(&self) -> u32 {
+        ((self.for_s * self.fps).round() as u32).max(1)
+    }
+
+    /// Whether the next frame is due `since_s` after the recording started.
+    fn due(&self, since_s: f32) -> bool {
+        self.written < self.frames() && since_s * self.fps >= self.written as f32
+    }
+
+    /// Notes a frame written `since_s` after the start, and returns its path.
+    fn write(&mut self, path: &str, since_s: f32) -> String {
+        if since_s * self.fps >= self.written as f32 + 1.0 {
+            self.late += 1;
+        }
+        let path = std::path::Path::new(path);
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("frame");
+        let frame = path.with_file_name(format!("{stem}-{:04}.png", self.written));
+        self.written += 1;
+        frame.to_string_lossy().into_owned()
+    }
 }
 
 /// Every frame after `SETTLES_AFTER_S`, sorted into the two situations the
@@ -223,14 +266,15 @@ impl Capture {
             |origin| origin.elapsed().as_secs_f32(),
         )
     }
-    /// Time for the picture: after the flight, and long enough past it for the
-    /// Chunks ahead to arrive.
+    /// When the picture is due: after the flight, and long enough past it for
+    /// the Chunks ahead to arrive.
+    fn shutter_s(&self) -> Option<f32> {
+        self.frames
+            .fill_ended_s
+            .map(|end| end + self.fly_for_s + self.settle_for_s)
+    }
     fn due(&self, elapsed_s: f32) -> bool {
-        !self.taken
-            && self
-                .frames
-                .fill_ended_s
-                .is_some_and(|end| elapsed_s >= end + self.fly_for_s + self.settle_for_s)
+        !self.taken && self.shutter_s().is_some_and(|at| elapsed_s >= at)
     }
 }
 
@@ -280,9 +324,19 @@ pub(super) fn plugin(app: &mut App) {
             .ok()
             .and_then(|v| v.parse().ok()),
         offscreen: std::env::var_os("TESSERAE_SCREENSHOT_OFFSCREEN").is_some(),
+        wait_coarse: std::env::var_os("TESSERAE_SCREENSHOT_WAIT_COARSE").is_some(),
         taken: false,
         pending_seen: false,
         frames: FrameLog::default(),
+        recording: std::env::var("TESSERAE_SCREENSHOT_RECORD_S")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .map(|for_s| Recording {
+                for_s,
+                fps: seconds("TESSERAE_SCREENSHOT_RECORD_FPS", 30.0),
+                written: 0,
+                late: 0,
+            }),
     });
     // `TESSERAE_SCREENSHOT_MENU=details` shows World details over it.
     if let Some(menu) = std::env::var_os("TESSERAE_SCREENSHOT_MENU") {
@@ -903,14 +957,29 @@ fn watch_frames(
     capture.frames.note_settled(elapsed_s, stats.settled);
     let may_fly = elapsed_s >= capture.fly_after_s;
     // A later earliest flight waits out a coarse fill longer than the timeout.
-    let timeout_s = FILL_TIMEOUT_S.max(capture.fly_after_s);
+    let mut timeout_s = FILL_TIMEOUT_S.max(capture.fly_after_s);
+    let mut settled = stats.settled;
+    if capture.wait_coarse {
+        timeout_s = timeout_s.max(COARSE_FILL_TIMEOUT_S);
+        settled &= coarse_filled(&stats);
+    }
     capture.frames.record(
         elapsed_s,
         time.delta_secs(),
-        stats.settled && may_fly,
+        settled && may_fly,
         fly_for_s,
         timeout_s,
     );
+}
+
+/// Every coarse level holds its load extent and has no work left. No work
+/// alone is not enough: it holds too before the levels have queued any.
+fn coarse_filled(stats: &StreamingStats) -> bool {
+    !stats.levels.is_empty()
+        && stats.coarse_settled
+        && stats.levels[1..]
+            .iter()
+            .all(|level| level.held >= level.steady)
 }
 
 /// Stands in for the player holding W, so the screenshot exercises streaming
@@ -1355,14 +1424,35 @@ fn shutter(
     if !capture.due(elapsed_s) {
         return;
     }
-    capture.taken = true;
+    let since_s = elapsed_s - capture.shutter_s().unwrap_or(elapsed_s);
+    let path = match capture.recording {
+        None => {
+            capture.taken = true;
+            capture.path.clone()
+        }
+        Some(mut recording) => {
+            if !recording.due(since_s) {
+                return;
+            }
+            let path = recording.write(&capture.path, since_s);
+            capture.taken = recording.written == recording.frames();
+            if capture.taken {
+                info!(
+                    "capture_recording frames={} fps={} late={}",
+                    recording.written, recording.fps, recording.late
+                );
+            }
+            capture.recording = Some(recording);
+            path
+        }
+    };
+    // Each frame of a recording is pending anew, so the exit waits for the last.
+    capture.pending_seen = false;
     let screenshot = match offscreen {
         Some(target) => Screenshot::image(target.0.clone()),
         None => Screenshot::primary_window(),
     };
-    commands
-        .spawn(screenshot)
-        .observe(save_to_disk(capture.path.clone()));
+    commands.spawn(screenshot).observe(save_to_disk(path));
 }
 
 /// Quits once the screenshot entity has been captured and despawned, which is
@@ -1393,6 +1483,55 @@ fn exit_when_written(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_coarse_fill_waits_for_every_level_to_hold_its_extent_and_settle() {
+        let level = |held, steady| LevelStats {
+            held,
+            steady,
+            ..default()
+        };
+        let mut stats = StreamingStats {
+            coarse_settled: true,
+            ..default()
+        };
+        assert!(!coarse_filled(&stats), "no levels yet");
+        stats.levels = vec![level(10, 10), level(0, 40)];
+        assert!(
+            !coarse_filled(&stats),
+            "settled before level 1 queued anything"
+        );
+        stats.levels[1].held = 40;
+        assert!(coarse_filled(&stats));
+        stats.coarse_settled = false;
+        assert!(!coarse_filled(&stats), "held but still meshing");
+    }
+
+    #[test]
+    fn a_recording_writes_its_frames_on_time_and_numbers_them_beside_the_path() {
+        let mut recording = Recording {
+            for_s: 0.1,
+            fps: 30.0,
+            written: 0,
+            late: 0,
+        };
+        assert_eq!(recording.frames(), 3);
+        assert!(recording.due(0.0));
+        assert_eq!(
+            recording.write("/tmp/x/sway.png", 0.0),
+            "/tmp/x/sway-0000.png"
+        );
+        assert!(!recording.due(0.02));
+        assert!(recording.due(0.034));
+        assert_eq!(
+            recording.write("/tmp/x/sway.png", 0.034),
+            "/tmp/x/sway-0001.png"
+        );
+        assert_eq!(recording.late, 0);
+        recording.write("/tmp/x/sway.png", 0.1);
+        assert_eq!(recording.late, 1, "frame 2 was due at 0.067 s");
+        assert!(!recording.due(5.0), "all three are written");
+    }
 
     #[test]
     fn percentiles_are_nearest_rank() {

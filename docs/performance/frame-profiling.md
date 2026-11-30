@@ -48,6 +48,11 @@ anti-aliasing setting, one at a time: `msaa-off`, `msaa-4`, `msaa-2`, `fxaa` and
 `smaa` (the last two with MSAA off). The hand camera takes the Player camera's
 sample count. A normal build compiles none of them.
 
+`--time-of-day` holds the World's clock (`"12:00"`, or a night and an hour,
+`"0 00:00"`), since the sun moves the sky, the fog and the shadows with it; it
+is recorded in `provenance.json`. Without it the clock runs from the Game's
+start hour.
+
 `--render-scale` (100, 85, 75 or 67) overrides the render scale setting and
 `--sharpen on` or `off` overrides contrast-adaptive sharpening of the upscale,
 on by default below 100%. Each run's `run.json` records the anti-aliasing, scale
@@ -227,8 +232,9 @@ fields do not establish power-loss safety, GPU cost or present latency.
 
 ## Streaming fixtures
 
-`--fixtures` also accepts eight streaming fixtures and seven water fixtures, all
-on Terra's default seed and measured in the same 22–32 s phase:
+`--fixtures` also accepts eight streaming fixtures, seven water fixtures and six
+look fixtures, all on Terra's default seed and measured in the same 22–32 s
+phase:
 
 - `sprint-flight`: noclip at 64 m/s, the flight sprint cap, along the default
   heading.
@@ -256,7 +262,7 @@ on Terra's default seed and measured in the same 22–32 s phase:
   opening and refilling, not a cold launch.
 
 The water fixtures stand the Eye still at a fixed place on Terra's default seed,
-set by the Server on its first tick (`WATER_EYES_M`) and aimed by the runner, so
+set by the Server on its first tick (`FIXED_EYES_M`) and aimed by the runner, so
 captures before and after a water change compare the same view:
 
 - `lake`: 2 m over a lake at 67.25 m, 60 m from its 19 m deep middle, looking
@@ -271,6 +277,25 @@ captures before and after a water change compare the same view:
   looking down it as it falls 40 m to the valley.
 - `estuary` and `delta`: 46 m over two river mouths, 2.7 km and 9 km from spawn,
   looking down on the channels where they meet the sea.
+
+The look fixtures stand the Eye still in the same way, for the Look overhaul's
+before-and-after captures:
+
+- `horizon-temperate`, `horizon-dry` and `horizon-savanna`: standing where the
+  ground in view is clear of trees for 80 m, toward 40 m or more of relief
+  between 200 m and 2 km, past level 0. Over a lake from a hilltop 3.3 km
+  north-east of spawn, across water to a wooded hill from a shore by spawn, and
+  across a lake to a village 2.7 km south.
+- `sway-meadow` and `sway-crops`: over the densest temperate flowers and grass
+  within 1.3 km of spawn, and at the foot of a settlement's wheat field, close
+  enough that single plants read.
+- `shafts`: under the canopy of the leafiest temperate wood within 1.3 km of
+  spawn, looking south and up toward the noon sun.
+
+`scripts/capture-fixtures` takes the review pictures from these Eyes at noon,
+dawn, dusk or a full-moon midnight, offscreen, once every level has filled; with
+`--record` it takes a short recording instead. Captures are for review only:
+keep them in one folder under `/tmp`, never in the repository.
 
 `restart` and `revisit` need a `TESSERAE_WORLD_DIR` that does not exist yet and
 refuse to start otherwise; the runner gives each run a `world` folder inside its
