@@ -3,7 +3,7 @@ const settingsSlugs = {
   "Key bindings": "key-bindings",
   Controller: "controller",
   Display: "display",
-  Distance: "distance",
+  Graphics: "graphics",
   Audio: "audio",
   Accessibility: "accessibility",
 };
@@ -118,7 +118,9 @@ function restoreRoute() {
     return;
   }
   if (path.startsWith("/settings")) {
-    const slug = path.split("/")[2] || "behavior";
+    let slug = path.split("/")[2] || "behavior";
+    // Distance became Graphics when the effects preset joined it.
+    if (slug === "distance") slug = "graphics";
     state.settingsTab =
       Object.entries(settingsSlugs).find(([, v]) => v === slug)?.[0] ||
       "Behavior";

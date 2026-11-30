@@ -391,6 +391,8 @@ def main():
     parser.add_argument('--render-scale', type=int, choices=[100, 85, 75, 67])
     parser.add_argument('--sharpen', choices=['on', 'off'])
     parser.add_argument('--quality', help='a Distance preset or `unit_m,reach_m`, over the profile\'s (TESSERAE_QUALITY)')
+    parser.add_argument('--graphics', choices=['low', 'medium', 'high'],
+                        help='a Graphics preset over the profile\'s (TESSERAE_GRAPHICS)')
     # The sun moves, and the sky and fog with it; a look comparison holds the clock.
     parser.add_argument('--time-of-day', help='held clock, "12:00" or "0 00:00" (TESSERAE_TIME_OF_DAY)')
     parser.add_argument('--analyze-only', action='store_true')
@@ -447,6 +449,7 @@ def main():
             'requested_monitor_hz': args.monitor_hz,
             'requested_render_scale': args.render_scale, 'requested_sharpen': args.sharpen,
             'time_of_day': args.time_of_day,
+            'graphics': args.graphics,
         }
         (args.output / 'provenance.json').write_text(json.dumps(metadata, indent=2) + '\n')
         for repeat in range(1 if args.monitor_probe else args.repeats):
@@ -483,6 +486,8 @@ def main():
                         env['TESSERAE_SCREENSHOT_SHARPEN'] = '1' if args.sharpen == 'on' else '0'
                     if args.quality:
                         env['TESSERAE_QUALITY'] = args.quality
+                    if args.graphics:
+                        env['TESSERAE_GRAPHICS'] = args.graphics
                     if args.time_of_day:
                         env['TESSERAE_TIME_OF_DAY'] = args.time_of_day
                     if case in PERSISTENT:

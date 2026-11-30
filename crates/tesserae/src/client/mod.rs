@@ -23,6 +23,7 @@ mod drops;
 pub mod edit;
 mod frame;
 mod game_mode;
+mod graphics;
 mod hand_anim;
 mod hand_fx;
 mod held_item;
@@ -101,6 +102,7 @@ pub fn plugin(app: &mut App) {
     app.add_plugins(capture::plugin);
     #[cfg(feature = "profiling")]
     app.add_plugins((holes::plugin, lag::plugin, sight::plugin));
+    app.add_plugins(graphics::plugin);
     app.add_plugins((
         save::plugin,
         quality::plugin,

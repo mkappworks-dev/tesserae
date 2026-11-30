@@ -329,7 +329,10 @@ pub(super) fn page(
     match settings.tab {
         Tab::Behavior => behavior(list, settings, bindings, p, labels, context),
         Tab::Display => display(list, p, map_allowed),
-        Tab::Distance => distance(list, p, (game, &world)),
+        Tab::Graphics => {
+            graphics(list, p);
+            distance(list, p, (game, &world));
+        }
         Tab::Audio => audio(list, p),
         Tab::Bindings => bindings_page(list, settings, bindings, labels, map_allowed),
         Tab::Controller => controller(list, settings, bindings, p, labels, map_allowed),
@@ -564,12 +567,6 @@ pub(super) fn display(list: &mut ChildSpawnerCommands, p: &Preferences, map_allo
                     (scale, format!("{scale}%"), note)
                 }),
             Operation::Scale,
-        );
-        setting_row(
-            card,
-            "Ambient occlusion",
-            "Shade where blocks meet. Costs GPU time; not drawn with MSAA.",
-            |row| toggle(row, p.ambient_occlusion, Operation::AmbientOcclusion),
         );
         setting_row(
             card,

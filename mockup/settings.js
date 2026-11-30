@@ -27,7 +27,19 @@ const settingsDefaults = {
   sync: "Display synced",
   aa: "SMAA",
   renderScale: "100%",
-  ambientOcclusion: false,
+  // Proposed for the Look overhaul (.scratch/2026-11-24-look-overhaul/spec.md): which effects
+  // draw, apart from Distance. A profile saved before it reads as Medium.
+  graphicsPreset: "Medium",
+  bloom: true,
+  sway: true,
+  ambientOcclusion: true,
+  lightShafts: false,
+  customEffects: {
+    bloom: true,
+    sway: true,
+    ambientOcclusion: false,
+    lightShafts: false,
+  },
   waterRefraction: false,
   fps: "No limit",
   // Proposed in step 22 (.scratch/2026-11-21-phase-22-lod-features/spec.md).
@@ -151,7 +163,7 @@ const settingsCategories = [
   "Key bindings",
   "Controller",
   "Display",
-  "Distance",
+  "Graphics",
   "Audio",
   "Accessibility",
 ];
@@ -289,7 +301,8 @@ const CATEGORY_HELP = {
   "Key bindings": "The keys and buttons for every action. " + BINDING_HELP,
   Controller: "Sticks, touch controls and controller buttons.",
   Display: "The window, frame presentation and image quality.",
-  Distance: "How far and how sharply distant terrain is drawn.",
+  Graphics:
+    "Which effects draw, and how far and how sharply distant terrain is drawn.",
   Audio: "The volume of each kind of sound.",
   Accessibility: "Motion, contrast and text size.",
 };
@@ -329,7 +342,7 @@ function settingsControl(
   const value = state.settingsDraft[key];
   let control;
   if (kind === "toggle")
-    control = `<button type="button" class="onoff" role="switch" aria-checked="${!!value}" aria-label="${label}" data-action="settings-toggle" data-value="${key}" data-cycle="${key}"><span class="${value ? "" : "on"}">Off</span><span class="${value ? "on" : ""}">On</span></button>`;
+    control = `<button type="button" class="onoff" role="switch" aria-checked="${!!value}" aria-label="${label}" data-action="settings-toggle" data-value="${key}" data-cycle="${key}" ${disabled ? "disabled" : ""}><span class="${value ? "" : "on"}">Off</span><span class="${value ? "on" : ""}">On</span></button>`;
   else if (kind === "range")
     control = `<div class="setting-slider"><output id="setting-${key}">${value}</output><input class="input" aria-label="${label}" data-bind="settings.${key}" type="range" min="${options[0]}" max="${options[1]}" step="${options[2]}" value="${value}" ${disabled ? "disabled" : ""}></div>`;
   else {
@@ -447,6 +460,38 @@ function distancePanel() {
     `<tbody>${rows}</tbody>` +
     `<tfoot><tr><td colspan="3">${coarse.length} coarse levels to ${metres(reachM)}</td><td>${totalChunks.toLocaleString()}</td><td>${totalMb.toFixed(0)} MB</td></tr></tfoot></table>`
   );
+}
+
+// Low, Medium and High as the spec's table; ambient occlusion's quality rises with the preset.
+const EFFECTS = ["bloom", "sway", "ambientOcclusion", "lightShafts"];
+const GRAPHICS_PRESETS = [
+  [
+    "Low",
+    [false, false, false, false],
+    "The grade only: costs almost nothing. Choose Custom to pick effects yourself.",
+  ],
+  [
+    "Medium",
+    [true, true, true, false],
+    "Bloom, sway and light ambient occlusion. The default. Choose Custom to pick effects yourself.",
+  ],
+  [
+    "High",
+    [true, true, true, true],
+    "Every effect, with finer ambient occlusion and light shafts. Choose Custom to pick effects yourself.",
+  ],
+];
+
+const graphicsHint = (name) =>
+  GRAPHICS_PRESETS.find(([n]) => n === name)?.[2] ||
+  "Your own choice of effects, kept while you try a preset.";
+
+function chooseGraphics(name) {
+  const d = state.settingsDraft;
+  const preset = GRAPHICS_PRESETS.find(([n]) => n === name);
+  const on = preset ? preset[1] : EFFECTS.map((key) => d.customEffects[key]);
+  d.graphicsPreset = name;
+  EFFECTS.forEach((key, i) => (d[key] = on[i]));
 }
 
 const presetHint = (name) =>
@@ -698,13 +743,6 @@ function settingsBody() {
           "Lower values reduce rendering work. Menus stay sharp.",
         ) +
         row(
-          "Ambient occlusion",
-          "ambientOcclusion",
-          "toggle",
-          undefined,
-          "Shade where blocks meet. Costs GPU time; not drawn with MSAA.",
-        ) +
-        row(
           "Water refraction",
           "waterRefraction",
           "toggle",
@@ -734,11 +772,52 @@ function settingsBody() {
           mapHint("Shown only while the minimap is on."),
         )
       );
-    case "Distance":
+    case "Graphics": {
+      const custom = state.settingsDraft.graphicsPreset === "Custom";
       return (
+        group("Effects") +
+        row(
+          "Graphics",
+          "graphicsPreset",
+          "select",
+          ["Low", "Medium", "High", "Custom"],
+          graphicsHint(state.settingsDraft.graphicsPreset),
+        ) +
+        row(
+          "Bloom",
+          "bloom",
+          "toggle",
+          undefined,
+          "Bright things glow softly: the sun, glinting water, lava and lamps. Costs GPU time.",
+          !custom,
+        ) +
+        row(
+          "Sway",
+          "sway",
+          "toggle",
+          undefined,
+          "Grass, flowers and crops lean with the wind. Off while Reduced motion is on.",
+          !custom,
+        ) +
+        row(
+          "Ambient occlusion",
+          "ambientOcclusion",
+          "toggle",
+          undefined,
+          "Shade where blocks meet. Finer on High. Costs GPU time; not drawn with MSAA.",
+          !custom,
+        ) +
+        row(
+          "Light shafts",
+          "lightShafts",
+          "toggle",
+          undefined,
+          "Shafts of sunlight through leaves and gaps, near you. Costs the most GPU time.",
+          !custom,
+        ) +
         group("Distant terrain") +
         row(
-          "Preset",
+          "Distance",
           "distancePreset",
           "select",
           ["Low", "Medium", "High", "Custom"],
@@ -762,6 +841,7 @@ function settingsBody() {
         ) +
         `<div id="distance-panel">${distancePanel()}</div>`
       );
+    }
     case "Audio":
       return (
         group("Sound mix") +
@@ -1042,6 +1122,7 @@ function stepCycle(key, by) {
   const i = options.indexOf(String(d[key]));
   const next = options[(i + by + options.length) % options.length];
   if (key === "distancePreset") choosePreset(next);
+  else if (key === "graphicsPreset") chooseGraphics(next);
   else d[key] = next;
   settingsChanged();
   renderKeeping(key);
@@ -1060,7 +1141,11 @@ function settingsAction(name, value) {
     return true;
   }
   if (name === "settings-toggle") {
-    state.settingsDraft[value] = !state.settingsDraft[value];
+    const d = state.settingsDraft;
+    // An effect follows its preset until Custom, which keeps its own choice.
+    if (EFFECTS.includes(value) && d.graphicsPreset !== "Custom") return true;
+    d[value] = !d[value];
+    if (EFFECTS.includes(value)) d.customEffects[value] = d[value];
     settingsChanged();
     renderKeeping(value);
     return true;

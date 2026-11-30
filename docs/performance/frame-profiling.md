@@ -48,6 +48,11 @@ anti-aliasing setting, one at a time: `msaa-off`, `msaa-4`, `msaa-2`, `fxaa` and
 `smaa` (the last two with MSAA off). The hand camera takes the Player camera's
 sample count. A normal build compiles none of them.
 
+`--graphics low`, `medium` or `high` chooses the Graphics preset, which effects
+draw, over the profile's, as `--quality` chooses the Distance preset; it is
+recorded in `provenance.json`. A preset's effects that are not built yet resolve
+and draw nothing.
+
 `--time-of-day` holds the World's clock (`"12:00"`, or a night and an hour,
 `"0 00:00"`), since the sun moves the sky, the fog and the shadows with it; it
 is recorded in `provenance.json`. Without it the clock runs from the Game's

@@ -37,9 +37,9 @@ pub(crate) struct Preferences {
     /// Percent of the window the World is drawn at on each axis, one of
     /// [`super::render_scale::SCALES`].
     pub render_scale: u32,
-    /// Screen-space AO: off by default, since it does not fit the frame budget. Absent from a
-    /// profile saved before it, which reads as off.
-    pub ambient_occlusion: bool,
+    /// Which effects draw. A profile saved before it, whose `ambient_occlusion` is dropped,
+    /// reads as Medium.
+    pub graphics: super::graphics::Graphics,
     /// The bed bent through the water's ripples: off by default, since it does not fit the frame
     /// budget.
     pub water_refraction: bool,
@@ -140,7 +140,7 @@ impl Default for Preferences {
             fps_cap: None,
             anti_aliasing: default(),
             render_scale: 100,
-            ambient_occlusion: false,
+            graphics: default(),
             water_refraction: false,
             pad: PadPreferences::default(),
             touch: TouchPreferences::default(),
@@ -491,6 +491,19 @@ mod tests {
             .remove("distance");
         let (_, older) = decode(&serde_json::to_vec(&document).unwrap()).unwrap();
         assert_eq!(older.distance.preset, DistancePreset::Medium);
+    }
+    #[test]
+    fn a_profile_from_before_the_graphics_preset_reads_as_medium_whatever_its_occlusion() {
+        use super::super::graphics::{Graphics, GraphicsPreset};
+        let mut document: serde_json::Value =
+            serde_json::from_slice(&encode(&Bindings::default(), &Preferences::default()).unwrap())
+                .unwrap();
+        let preferences = document["preferences"].as_object_mut().unwrap();
+        preferences.remove("graphics");
+        preferences.insert("ambient_occlusion".into(), false.into());
+        let (_, older) = decode(&serde_json::to_vec(&document).unwrap()).unwrap();
+        assert_eq!(older.graphics, Graphics::default());
+        assert_eq!(older.graphics.preset, GraphicsPreset::Medium);
     }
     #[test]
     fn a_new_default_never_displaces_an_existing_user_binding() {

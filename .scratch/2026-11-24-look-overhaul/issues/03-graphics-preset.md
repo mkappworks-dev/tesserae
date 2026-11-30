@@ -1,6 +1,6 @@
 # 03: The Graphics preset
 
-Status: ready-for-agent
+Status: done
 Blocked by: 01
 
 Spec: [Look overhaul](../spec.md), Settled in the grilling rounds.
@@ -22,8 +22,27 @@ A Player preference choosing which effects draw, apart from Distance.
 
 ## Acceptance criteria
 
-- [ ] The mockup approved by the user.
-- [ ] Tests: each preset resolves to the spec's table; Custom keeps its toggles
+- [x] The mockup approved by the user.
+- [x] Tests: each preset resolves to the spec's table; Custom keeps its toggles
       across preset changes; an old profile reads as Medium; MSAA turns SSAO
       off.
-- [ ] SSAO follows the Graphics preset and no longer the Distance preset.
+- [x] SSAO follows the Graphics preset and no longer the Distance preset.
+
+## Comments
+
+- 2026-11-30: the mockup approved by the user as shown. The Distance tab is
+  renamed Graphics (`/settings/distance` still opens it) and holds the Graphics
+  preset over the Distance preset. The four effect toggles show what the preset
+  draws and change only under Custom, which keeps its own, as Distance's sliders
+  do. Ambient occlusion moves there from Display.
+- The user chose to read an old profile as Medium, as the spec says, AO on at
+  Low quality: a saved `ambient_occlusion: false` cannot tell a choice from the
+  default most players have, and reading it as Custom would put them on Custom
+  without their choosing it.
+- `client::graphics` holds `Graphics` (preset and Custom's `Effects`) and
+  `drawn`, which resolves the preset, a `dev`/`profiling` `TESSERAE_GRAPHICS`
+  switch and the anti-aliasing into what draws. SSAO reads it; Custom's AO is
+  the Low quality, as it was under the Distance preset. Bloom, sway and light
+  shafts resolve and draw nothing until tickets 06, 07 and 08.
+- `scripts/profile-frames --graphics low|medium|high` times a preset.
+- Captured the in-engine page beside the mockup; it matches.

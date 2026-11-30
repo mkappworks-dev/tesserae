@@ -41,20 +41,23 @@ any Game or Mod. Gamepad hints and actual engine rendering require later engine
 implementation. Keyboard Tab, Enter and Escape work in the browser prototype.
 
 Settings now shares one category-based screen between the title and in-game
-menus: Behavior, Key bindings, Controller (including touch), Display, Distance,
+menus: Behavior, Key bindings, Controller (including touch), Display, Graphics,
 Audio and Accessibility. The first five reflect current engine settings;
-Distance (step 22) is implemented, with Low the Game's own rings, Medium the
-default and High each level held twice as far. Audio and Accessibility remain
-proposed additions. Each change applies at once; a display change asks to be
-kept within ten seconds or reverts. Reset and keyboard rebinding are interactive
-in this prototype. Navigation containers fit their contents and scroll if
-needed.
+Graphics holds the Distance preset (step 22, implemented), with Low the Game's
+own rings, Medium the default and High each level held twice as far, and the
+proposed Graphics preset (the Look overhaul): Low, Medium or High choose which
+effects draw (bloom, sway, ambient occlusion and light shafts), and Custom
+unlocks a toggle for each. Ambient occlusion moves there from Display. Audio and
+Accessibility remain proposed additions. Each change applies at once; a display
+change asks to be kept within ten seconds or reverts. Reset and keyboard
+rebinding are interactive in this prototype. Navigation containers fit their
+contents and scroll if needed.
 
 Direct URLs include `/worlds`, `/worlds/new` (Game), `/worlds/new/world`,
 `/worlds/new/mods`, `/worlds/new/biomes`, `/worlds/new/review`,
 `/worlds/1/edit`, `/mods`, `/menu`, `/settings/behavior`,
 `/settings/key-bindings`, `/settings/controller`, `/settings/display`,
-`/settings/distance`, `/settings/audio`, `/settings/accessibility`, `/layout`,
+`/settings/graphics`, `/settings/audio`, `/settings/accessibility`, `/layout`,
 `/structures` and `/place` (the Place Tool overlay). Browser Back and Forward
 navigate between screens while retaining the draft. Reloading restores the
 screen and the session draft.
