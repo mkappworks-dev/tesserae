@@ -10,13 +10,17 @@
 //! This relies on the window still existing when `AppExit` is written; see
 //! `close_when_requested` in `main.rs`.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use bevy::app::OnAppExitSystems;
 use bevy::prelude::*;
 use bevy::window::{ExitSystems, RawHandleWrapper};
 
 static KEPT: Mutex<Vec<RawHandleWrapper>> = Mutex::new(Vec::new());
+
+fn kept_windows() -> MutexGuard<'static, Vec<RawHandleWrapper>> {
+    KEPT.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
@@ -30,9 +34,7 @@ fn keep_windows(mut exit: MessageReader<AppExit>, windows: Query<&RawHandleWrapp
         return;
     }
     exit.clear();
-    KEPT.lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .extend(windows.iter().cloned());
+    kept_windows().extend(windows.iter().cloned());
 }
 
 #[cfg(test)]
@@ -49,28 +51,27 @@ mod tests {
 
     /// A window handle that is only ever compared, never used. Holds the number, not the
     /// `RawWindowHandle`, which is neither `Send` nor `Sync`.
-    struct Dummy(NonZeroIsize);
+    struct FakeWindow(NonZeroIsize);
 
     fn raw(id: NonZeroIsize) -> RawWindowHandle {
         RawWindowHandle::Win32(Win32WindowHandle::new(id))
     }
 
-    impl HasWindowHandle for Dummy {
+    impl HasWindowHandle for FakeWindow {
         fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
             // SAFETY: nothing dereferences the handle.
             Ok(unsafe { WindowHandle::borrow_raw(raw(self.0)) })
         }
     }
 
-    impl HasDisplayHandle for Dummy {
+    impl HasDisplayHandle for FakeWindow {
         fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
             Ok(DisplayHandle::windows())
         }
     }
 
     fn kept(raw: RawWindowHandle) -> bool {
-        KEPT.lock()
-            .unwrap_or_else(PoisonError::into_inner)
+        kept_windows()
             .iter()
             .any(|window| window.get_window_handle() == raw)
     }
@@ -80,8 +81,8 @@ mod tests {
         // Distinct from any other test's handle: `KEPT` is shared by the whole binary.
         let id = NonZeroIsize::new(0x5e1f_0001).unwrap();
         let mut app = App::new();
-        app.add_plugins((MinimalPlugins, plugin));
-        let wrapper = RawHandleWrapper::new(&WindowWrapper::new(Dummy(id))).unwrap();
+        app.add_plugins((MinimalPlugins, crate::window_plugin(), plugin));
+        let wrapper = RawHandleWrapper::new(&WindowWrapper::new(FakeWindow(id))).unwrap();
         app.world_mut().spawn(wrapper);
 
         app.update();

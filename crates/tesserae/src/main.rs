@@ -91,7 +91,7 @@ fn window_plugin() -> WindowPlugin {
         ..default()
     };
     WindowPlugin {
-        // `client::shutdown` needs the window alive when `AppExit` is written, or exit can hang.
+        // `client::save` saves on close; `client::shutdown` needs the window alive at `AppExit`.
         close_when_requested: false,
         primary_window: Some(window),
         ..default()

@@ -84,7 +84,9 @@ Bevy release fixes it.
 - The fix relies on the window entity still existing when `AppExit` is
   written. It holds today because the window plugin sets
   `close_when_requested: false`, Tesserae never despawns its window, and
-  every writer runs in `PreUpdate` or `Update`. If a change ever lets Bevy
+  every writer runs in a schedule before `Last` (`PreUpdate`, `Update`, or
+  the fixed schedules for Save & Quit). A future writer in `Last` must run
+  before `OnAppExitSystems`. If a change ever lets Bevy
   close the window first, its exit check writes `AppExit` with no window left
   to keep, and the hang returns with no test failing. The code says so at the
   `close_when_requested` setting.
@@ -116,11 +118,13 @@ Bevy release fixes it.
   empty. It tests behaviour through messages, not the system's internals,
   and it cannot prove the deadlock is gone.
 - The deadlock itself is proven on the real game binary with a temporary,
-  uncommitted patch: a render-world `ExtractSchedule` system ordered before
-  `extract_windows` sleeps about 200 ms once it sees a `WindowClosing` (the
-  render world cannot see `AppExit`, but that message is extracted on exit),
-  so the main thread always reaches the ECS-world clear first. Without the
-  fix every exit hangs; with it none does.
+  uncommitted patch. Extract runs on the main thread and only queues the
+  window removal; the render thread applies it in `ExtractCommands`. So an
+  `ExtractSchedule` system flags a `WindowClosing` (the render world cannot
+  see `AppExit`, but that message is extracted on exit), and a `Render`
+  system before `RenderSystems::ExtractCommands` sleeps 500 ms when the flag
+  is set. The main thread then always reaches the ECS-world clear first.
+  Without the fix every exit hangs; with it none does.
 - Then 50 ordinary `teleport` runs, none of which may hit its kill timeout.
 
 ## Out of Scope
@@ -149,7 +153,7 @@ Bevy release fixes it.
 ### 2026-11-25 — upstream report draft (for Bevy, posted by the maintainer)
 
 Post at <https://github.com/bevyengine/bevy/issues/new/choose> as a Bug
-Report. Wait until the forced repro below is confirmed on our side.
+Report. The forced repro below is confirmed (2026-11-29 entry).
 
 Title: `macOS: hang on AppExit when the render thread drops the last winit
 Window (pipelined rendering)`
@@ -196,10 +200,12 @@ extract, `RawHandleWrapper::_window` in the render world holds the last
 `RenderAppChannels::drop`, but not the GCD main queue, so it does not cover
 this.
 
-Forced repro: add a render-world `ExtractSchedule` system ordered before
-`extract_windows` that sleeps ~200 ms once a `WindowClosing` is seen; the
-main thread then always reaches `clear_all` first and the app hangs on
-every exit.
+Forced repro: extract runs on the main thread and only queues the window
+removal, which the render thread applies in `RenderSystems::ExtractCommands`.
+Flag a `WindowClosing` from an `ExtractSchedule` system, and in a `Render`
+system ordered before `RenderSystems::ExtractCommands` sleep ~500 ms when
+the flag is set. The main thread then always reaches `clear_all` first, and
+the app hangs on every exit (5 of 5 here; 0 of 5 with our workaround).
 
 Possible fixes: drop `windows_to_drop` only after the render app has been
 received back in `RenderAppChannels::drop`, or keep the window `Arc`s alive
@@ -210,3 +216,16 @@ a `static` so the render thread never holds the last reference.
 
 Possibly the same as #24035.
 ````
+
+### 2026-11-29 — ticket 01 verified
+
+On `bce1c88a`, release `profiling`, `teleport` fixture:
+
+- Forced repro, 3 s fly: without the fix 5 of 5 exits hung, each sample the
+  original deadlock (main thread in `RenderAppChannels::drop`, render thread
+  in winit's `run_on_main`); with the fix 0 of 5. A first attempt slept in
+  `ExtractSchedule` and hung 0 of 5 without the fix: that schedule runs on
+  the main thread, so the delay must sit before `ExtractCommands`.
+- 50 runs with the fix, 62 s fly, 12 busy loops for host load (load 20-22,
+  above the 12-18 of the original hangs): 50 exited by themselves, none hit
+  the 40 s kill timeout.
