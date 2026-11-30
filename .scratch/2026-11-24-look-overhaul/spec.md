@@ -4,7 +4,7 @@ Status: ready-for-agent
 
 Source: branch `feat/look-overhaul`, on `main` at `bce1c88a`, after the colour
 (#75), day and night (#77) and water (#78) work merged. Decisions settled in
-three grilling rounds from 2026-11-24 to 2026-11-30 (Q1 to Q35 below). Tickets:
+four grilling rounds from 2026-11-24 to 2026-11-30 (Q1 to Q37 below). Tickets:
 [issues/](issues/).
 
 ## Problem Statement
@@ -201,6 +201,18 @@ them.
   architecture.md's description and ADR-0005's line that Look packs are Mods.
   "Display-referred colours are pre-compensated through the tonemapper".
 - **Order (Q35).** The tickets below, in order.
+- **A mood board before code (Q36).** The user marks reference stills (the
+  packs' own screenshots and landscape photographs) as liked, partly liked or
+  not; the marks become the Look targets below, and ticket 05 is judged against
+  them. The stills stay in `/tmp` and are never committed.
+- **Chosen from candidates, tuned live (Q37).** After HDR, three or four
+  candidate Looks built from the targets are captured side by side from ticket
+  01's Eyes; the user picks one and adjusts it live, and those values become
+  Terra's Look. Bloom and shafts are chosen the same way; Sway on recordings.
+
+### Look targets
+
+Filled in from the user's marks on the mood board, before ticket 05 starts.
 
 ### The near horizon
 
@@ -237,6 +249,10 @@ them.
 - The Server publishes the resolved Look with the Declaration; the Client
   applies it to the World camera's `ColorGrading`, `Bloom` and the effect
   uniforms. A Look pack later replaces the same record on one Client.
+- For tuning, a `dev`-only `TESSERAE_LOOK=<file>` points the Client at a TOML
+  file shaped like the `[look]` table, which it re-reads when the file changes
+  and applies over the Game's Look. Terra is a guest-code Game, so its own
+  Declaration does not reload; this file stands in for it, and for a Look pack.
 
 ### Sway
 
