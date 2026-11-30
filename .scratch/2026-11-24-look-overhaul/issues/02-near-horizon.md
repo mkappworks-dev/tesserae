@@ -10,8 +10,11 @@ Spec: [Look overhaul](../spec.md), The near horizon.
 Past level 0 the near horizon reads hazy and foggy. Tell the three causes apart,
 let the user pick, then fix it.
 
-- `dev`-only switches, each turning off one cause: the near haze's ceiling
-  (`HAZE`), the reach fog, and the limit that only level 0 is shadowed.
+- Switches, each turning off one cause: the reach fog by the existing
+  `TESSERAE_FOG_OPACITY=0`; the near haze (`HAZE`) by a new `dev`-only switch;
+  and the existing `TESSERAE_DIAG_NO_SHADOWS` (a `profiling` build) as the
+  inverse test for light: if the near ground reads as misty unshadowed, flat
+  light past the 150 m cascades is the cause.
 - Captures from the three horizon Eyes with each switch on in turn, beside
   ticket 01's.
 - The user picks the cause. Candidate fixes: a lower `HAZE.most` or one that

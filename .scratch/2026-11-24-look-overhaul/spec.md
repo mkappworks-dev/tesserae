@@ -4,7 +4,7 @@ Status: ready-for-agent
 
 Source: branch `feat/look-overhaul`, on `main` at `bce1c88a`, after the colour
 (#75), day and night (#77) and water (#78) work merged. Decisions settled in
-four grilling rounds from 2026-11-24 to 2026-11-30 (Q1 to Q37 below). Tickets:
+five grilling rounds from 2026-11-24 to 2026-11-30 (Q1 to Q39 below). Tickets:
 [issues/](issues/).
 
 ## Problem Statement
@@ -37,8 +37,8 @@ Read from Bevy 0.20.1 source and our own:
   textures between cameras on one target when their format matches. If both were
   HDR, the hand camera would load the already tonemapped World and tonemap it
   again, and the HUD with it at 100% render scale.
-- **Nothing sways.** Plants, grass and crops stand rigid. Cross and Plane quads
-  are one cell each and can move per vertex; leaf cubes and water tops are
+- **Nothing sways.** Plants, grass and crops stand rigid. Cross quads are one
+  cell each and can move per vertex; leaf cubes and water tops are
   greedy-merged, so moving their corners would shear whole quads and open cracks
   at T-junctions. `transform_vertex` is shared by the colour, depth and shadow
   passes, so a displacement written there reaches all three.
@@ -51,11 +51,12 @@ Read from Bevy 0.20.1 source and our own:
 - **The Look pack is planned as shader code.** DESIGN.md's "Look packs" section,
   architecture.md and ADR-0005 describe a Mod shipping WGSL. Step 9's API is not
   started, and nothing loads a pack.
-- **The near horizon** has three causes that stack past level 0 (about 190 m at
-  Medium), not yet told apart on captures: the near haze (`HAZE`) is about 12%
-  at 200 m and reaches its 20% ceiling by about 600 m, a flat wash from there
-  on; shadows stop, so terrain past level 0 is lit flat; and the reach fog adds
-  about 8% at 1 km and 28% at 2 km at the default 6 km reach.
+- **The near horizon** has three causes that stack past level 0 (Terra's view
+  distance, 160 m, under every curve), not yet told apart on captures: the near
+  haze (`HAZE`) is 12% in blue and 7% in red at 200 m and nears its 20% ceiling
+  from about 600 m, blue first, a flat wash from there on; shadows end at 150 m,
+  so terrain past them is lit flat; and the reach fog adds about 8% at 1 km and
+  28% at 2 km at the default 6 km reach.
 
 ## Solution
 
@@ -74,7 +75,7 @@ measured on `flight` and switched by a new Graphics preset:
    as data, with Bevy's full colour grade.
 6. **Bloom:** Bevy's threshold-free bloom at a low blend; the sun, water's glint
    and emissive Materials glow.
-7. **Sway:** cross and Plane plants lean with the World's Wind.
+7. **Sway:** cross plants lean with the World's Wind.
 8. **Light shafts:** on High only, if they fit the budget.
 9. **Wrap-up:** two ADRs, the docs, and a budget run at every preset.
 
@@ -157,23 +158,31 @@ them.
 - **HDR at every preset (Q7)**, unless ticket 04's measurement says Low cannot
   afford it; Low alone then stays LDR, keeps the fog constant and draws no
   bloom.
-- **HDR alone changes nothing (Q8, Q30).** Authored colours that are drawn unlit
-  and meant as seen are pre-compensated through the tonemapper: the sky's zenith
-  and horizon (fog) colours, the moon disc, the stars, the clouds. Material
-  textures are albedo and lit; water's body colour comes from absorption; the
-  sun's core stays above white. The "after HDR" captures match ticket 01's
-  within a just-noticeable difference.
+- **HDR alone changes nothing (Q8, Q30, Q38).** The sky is composed in screen
+  colour, so what skips the tonemapper today is pre-compensated through it: the
+  zenith colour and the stars. The fog and horizon colour, lifted today by
+  `TONEMAP_DARKENING_SRGB` to make up for the tonemapper's darkening, is
+  compensated exactly instead. The sun and moon discs are above white on purpose
+  and keep going through the tonemapper; the clouds are lit in radiance and
+  tonemapped like terrain; Material textures are albedo; water's body colour
+  comes from absorption: none of these is compensated. Water's sky reflection
+  reads the compensated zenith, so it matches the sky where it greyed a little
+  before. A colour the tonemapper cannot reach is clamped to the nearest it can
+  and reported. The "after HDR" captures match the commit before HDR within a
+  just-noticeable difference.
 - **The tonemapper stays TonyMcMapface (Q9)**, as the colour spec left it. The
   packs' own curves are not ported.
 - **Bloom (Q10, Q29).** Bevy's `Bloom::NATURAL`: threshold-free and
-  energy-conserving, as the packs do it. Intensity starts near 0.12. Under HDR
-  the sun's core, water's glint and lava, lamps and torches exceed white, so
-  they glow; block light still skips exposure.
-- **Sway (Q11, Q12, Q28, Q18).** Cross and Plane quads only. A closed
-  per-Material field, `sway: none | rooted`, on `appearance` in contract line
-  0.3, extended in place, and in the data-only TOML. The plant leans along the
-  World's Wind, scaled by its strength, and calms with low sky light. Reduced
-  motion stills it.
+  energy-conserving, as the packs do it. Intensity starts at NATURAL's 0.15 and
+  is tuned on captures; the packs' 0.12 to 0.2 is a blend factor on another
+  scale. Under HDR the sun's core, water's glint and lava, lamps and torches
+  exceed white, so they glow; block light still skips exposure.
+- **Sway (Q11, Q12, Q28, Q18).** Cross quads only: the one Plane plant,
+  `flora:vine`, climbs a wall and has no free top. A closed per-Material field,
+  `sway: none | rooted`, on `appearance` in contract line 0.3, extended in
+  place, and in the data-only TOML. The plant leans along the World's Wind,
+  scaled by its strength, and calms with low sky light. Reduced motion stills
+  it.
 - **No TAA (Q16).** Chunks write no motion vectors, and our gradient sampling
   ignores `MipBias`. Every effect is tuned clean under SMAA or MSAA.
 - **The Graphics preset (Q25, Q26).** One Graphics row beside Distance; Custom
@@ -187,11 +196,16 @@ them.
   | SSAO         | off | Low              | Medium |
   | Light shafts | off | off              | on     |
 
-  Shadows stay outside it, as today. MSAA still turns SSAO off.
+  Shadows stay outside it, as today. MSAA still turns SSAO off. If Low stays LDR
+  (Q7), its grade is global exposure and post-saturation only.
 
-- **The hand camera stays LDR (Q27).** It clears to transparent, has its own
-  textures by the format mismatch, tonemaps in its shader and alpha-blends over
-  the World: one 8-bit texture pair and one full-screen blend.
+- **The hand camera stays LDR (Q27, Q39).** It clears to transparent, has its
+  own textures by the format mismatch, tonemaps in its shader and alpha-blends
+  over the World: one 8-bit texture pair and one full-screen blend. Being LDR,
+  the held item takes only the Look's global exposure and post-saturation, not
+  the sectional grade; accepted while the grade is gentle. If a held block
+  visibly differs from the same block in the World, the hand renders to its own
+  HDR image, graded and composited, instead.
 - **The grade (Q32).** Bevy's full `ColorGrading` as data: global exposure,
   temperature, tint, hue and post-saturation; per shadows, midtones and
   highlights, saturation, contrast, gamma, gain and lift. No LUTs. Terra starts
@@ -217,9 +231,11 @@ Filled in from the user's marks on the mood board, before ticket 05 starts.
 ### The near horizon
 
 - Captures at ground level toward the near horizon in three Biomes, each with
-  one cause switched off by a `dev`-only `TESSERAE_*` switch: the haze's
-  ceiling, the reach fog, and level 0's shadow reach. The user picks the cause
-  before any fix.
+  one cause switched off: the reach fog by the existing
+  `TESSERAE_FOG_OPACITY=0`; the near haze by a new `dev`-only switch; and, for
+  the light, the existing `TESSERAE_DIAG_NO_SHADOWS` in a `profiling` build, the
+  inverse test: if the near ground reads as misty unshadowed, flat light is the
+  cause. The user picks the cause before any fix.
 - Candidate fixes, chosen on those captures: a lower `HAZE.most` or one that
   arrives farther out; sun shading on coarse levels in place of the missing
   shadows; a gentler reach fog. `fog.rs`'s haze tests are edited with the
@@ -259,9 +275,9 @@ Filled in from the user's marks on the mood board, before ticket 05 starts.
 - The Client fills a per-slot Sway table (one row a Material slot) from the
   published appearance, as the water look's table is filled; no face-word bit,
   since bits 30 and 31 are taken.
-- In `transform_vertex`, a rooted cross or Plane vertex at the top of its cell
-  moves horizontally along the Wind; its base does not. The displacement reaches
-  the colour, depth and shadow passes alike.
+- In `transform_vertex`, a rooted cross vertex at the top of its cell moves
+  horizontally along the Wind; its base does not. The displacement reaches the
+  colour, depth and shadow passes alike.
 - Every frequency is a whole multiple of 2π/3600 s, so Sway repeats exactly at
   Bevy's hourly time wrap. A per-cell phase from position in metres keeps
   neighbours apart. Amplitude scales with the Wind's strength and with the
@@ -271,9 +287,12 @@ Filled in from the user's marks on the mood board, before ticket 05 starts.
 
 ### Light shafts
 
-- Bevy's `VolumetricFog` on the World camera and `VolumetricLight` on the sun,
-  on High. `step_count` from 64 down to about 16, tuned on captures against
-  banding. A custom half-resolution pass only if it misses the budget.
+- Bevy's `VolumetricFog` on the World camera, `VolumetricLight` on the sun, and
+  a `FogVolume` kept 150 m round the Eye (Bevy draws volumetric fog only inside
+  one), on High. Its ambient term is 0, not Bevy's 0.1, and its density low, so
+  it adds shafts and not a grey haze of its own. `step_count` from 64 down to
+  about 16, tuned on captures against banding. A custom half-resolution pass
+  only if it misses the budget.
 - Shafts end where level 0's cascades end (150 m); they are a near effect. Their
   strength fades as the sun nears the horizon and is zero at night.
 
@@ -288,14 +307,17 @@ drawn. Looks are judged on captures.
 - **The Look**: a data Look decodes to what a component returns; bad values and
   a Look from a non-Game Mod are refused naming the Mod and field; with none
   declared the neutral Look applies.
-- **Pre-compensation**: for sampled colours across the gamut, the tonemapper
-  applied to the compensated colour returns the authored one within 1/255.
+- **Pre-compensation**: for every sky, fog and star colour Terra's Biomes and
+  Day curve author, the tonemapper applied to the compensated colour returns the
+  authored one within 1/255; an unreachable colour clamps to the nearest
+  reachable one.
 - **Sway**: every frequency is a whole multiple of 2π/3600 s; a Material with
   `sway: none` draws exactly as before; the field round-trips through the
   data-only TOML.
-- **Captures**, `TESSERAE_SCREENSHOT_OFFSCREEN=1`, from fixed Eyes off whole
-  metres, before and after every look ticket; motion as short recordings from
-  fixed Eyes. One `/tmp` folder, never committed, deleted after review.
+- **Captures**, `TESSERAE_SCREENSHOT_OFFSCREEN=1`, with `TESSERAE_TIME_OF_DAY`
+  pinned, from fixed Eyes off whole metres, before and after every look ticket;
+  motion as short recordings from fixed Eyes. One `/tmp` folder, never
+  committed, deleted after review.
 - **Budget**: `scripts/profile-frames`, release `profiling` builds, interleaved
   rounds on a quiet host, mirrored order, against `main`. Each effect alone,
   then every preset at ticket 09.
@@ -315,7 +337,7 @@ drawn. Looks are judged on captures.
 ## Further Notes
 
 - Findings from the research, in our own words:
-  - The packs keep the scene in a half-size float buffer and run one final pass:
+  - The packs keep the scene in a 4-byte float buffer and run one final pass:
     bloom, then their own tonemap curve, then saturation. Exposure is fixed by
     default.
   - Their bloom has no threshold: several blurred mip levels summed and blended

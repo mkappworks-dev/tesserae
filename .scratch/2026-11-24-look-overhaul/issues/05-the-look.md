@@ -37,4 +37,7 @@ A Game declares its Look as data; the Client grades the picture by it.
 - [ ] The candidates shown side by side; the user's pick and adjustments in
       Comments; Terra's grade approved on captures from ticket 01's Eyes and the
       colour spec's set, against the spec's Look targets.
+- [ ] A held block beside the same block in the World, graded: if they visibly
+      differ, the user decides on rendering the hand to its own HDR image (spec,
+      Q39).
 - [ ] `flight` cost of the grade in Comments.

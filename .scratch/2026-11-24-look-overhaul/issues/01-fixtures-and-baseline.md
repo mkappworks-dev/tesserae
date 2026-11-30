@@ -15,6 +15,9 @@ The Eyes and the baseline every later ticket is judged against.
   field, close enough that single plants read.
 - **shafts**: an Eye in a forest looking toward the sun through gaps in the
   canopy.
+- Every capture pins `TESSERAE_TIME_OF_DAY`, since the sun moves: noon for every
+  Eye, and dawn, dusk and night for the horizon Eyes, which ticket 04 compares
+  against.
 - Eyes sit off whole metres. `scripts/profile-frames` strips `TESSERAE_*`, so
   the Server places them as the existing fixtures do.
 
