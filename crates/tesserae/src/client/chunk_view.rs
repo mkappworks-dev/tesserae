@@ -338,12 +338,13 @@ fn follow_view(
     (settings, streaming, world): ViewSettings,
     (terrain, wind): (Res<TerrainMaterial>, Res<CurrentWind>),
     submersion: Option<Res<super::underwater::Submersion>>,
+    tonemapper: Option<Res<crate::render::tonemap::Tonemapper>>,
     mut materials: ResMut<Assets<ChunkMaterial>>,
 ) {
     let (Some(settings), Some(streaming)) = (settings, streaming) else {
         return;
     };
-    let zenith = crate::render::sky::zenith(settings.sky);
+    let zenith = crate::render::sky::zenith(settings.sky, tonemapper.as_deref());
     let [from, to] = FLOW_FADE.map(|share| share * streaming.view_distance_m);
     let voxel_m = world.map_or(1.0, |w| w.voxel_size);
     let flow_fade_m = Vec4::new(from, to, voxel_m, 0.0);
@@ -1068,6 +1069,9 @@ fn spawn_camera(
         declared.as_deref(),
     ) {
         commands.entity(camera).insert(fog);
+    }
+    if crate::render::tonemap::hdr() {
+        commands.entity(camera).insert(bevy::camera::Hdr);
     }
 }
 

@@ -9,6 +9,7 @@ pub mod sky;
 pub(crate) mod texture_atlas;
 pub(crate) mod texture_mips;
 pub(crate) mod tile_icon;
+pub mod tonemap;
 mod view_caches;
 pub mod water;
 pub mod wobble;
@@ -41,6 +42,7 @@ pub fn plugin(app: &mut App) {
         fog::plugin,
         quad_buffer::plugin,
         sky::plugin,
+        tonemap::plugin,
         view_caches::plugin,
         wobble::plugin,
     ));

@@ -363,7 +363,7 @@ def competitors():
 
 
 SWITCHES = ['no-coverage-discard', 'level0-only', 'msaa-off', 'msaa-4', 'msaa-2', 'fxaa', 'smaa', 'no-shadows',
-            'water-refraction']
+            'water-refraction', 'ldr']
 
 
 def main():

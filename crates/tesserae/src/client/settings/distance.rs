@@ -55,6 +55,9 @@ fn graphics_hint(preset: GraphicsPreset) -> &'static str {
     }
 }
 
+/// An effect's toggle: its label, its help, whether it draws, and the operation that sets it.
+type EffectRow = (&'static str, &'static str, bool, fn(bool) -> Operation);
+
 pub(super) fn graphics(list: &mut ChildSpawnerCommands, p: &Preferences) {
     let g = p.graphics;
     let locked = g.preset != GraphicsPreset::Custom;
@@ -68,7 +71,7 @@ pub(super) fn graphics(list: &mut ChildSpawnerCommands, p: &Preferences) {
                 Operation::Graphics,
             )
         });
-        let rows: [(&str, &str, bool, fn(bool) -> Operation); 4] = [
+        let rows: [EffectRow; 4] = [
             (
                 "Bloom",
                 "Bright things glow softly: the sun, glinting water, lava and lamps. Costs GPU time.",

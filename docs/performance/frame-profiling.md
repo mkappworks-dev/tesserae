@@ -45,8 +45,9 @@ never for a timing baseline: `no-coverage-discard` (the coverage test is
 compiled out of the chunk shader), `level0-only` (coarse levels are not drawn),
 `no-shadows` (the sun casts no shadow map) and five that replace the
 anti-aliasing setting, one at a time: `msaa-off`, `msaa-4`, `msaa-2`, `fxaa` and
-`smaa` (the last two with MSAA off). The hand camera takes the Player camera's
-sample count. A normal build compiles none of them.
+`smaa` (the last two with MSAA off), and `ldr`, which renders the World camera
+without HDR and draws its colours uncompensated. The hand camera takes the
+Player camera's sample count. A normal build compiles none of them.
 
 `--graphics low`, `medium` or `high` chooses the Graphics preset, which effects
 draw, over the profile's, as `--quality` chooses the Distance preset; it is

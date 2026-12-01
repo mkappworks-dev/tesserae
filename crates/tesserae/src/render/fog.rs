@@ -37,11 +37,6 @@ const GLOW_SHARE: f32 = 0.08;
 /// Player could choose a farther curve.
 const LOW_REACH_OPACITY: f32 = 0.88;
 
-/// How much the tonemapper darkens the fog colour, which runs after the fog
-/// while the clear colour skips it. Measured offscreen to within 1/255 on a
-/// grey-blue haze; re-measure if the tonemapper or the exposure changes.
-const TONEMAP_DARKENING_SRGB: [u8; 3] = [10, 14, 22];
-
 fn srgb(bytes: [u8; 3]) -> [f32; 3] {
     bytes.map(|b| f32::from(b) / 255.0)
 }
@@ -49,8 +44,8 @@ fn srgb(bytes: [u8; 3]) -> [f32; 3] {
 /// The fog a Look pack sets, as plain data.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct FogSettings {
-    /// sRGB, what the shader fogs toward. Not the colour the fog is seen as:
-    /// see [`TONEMAP_DARKENING_SRGB`].
+    /// sRGB, what the shader fogs toward. The fogged terrain and the sky's horizon both go
+    /// through the tonemapper, so they meet whatever it does to the colour.
     pub color: [f32; 3],
     /// sRGB, the clear colour. A pack that changes `color` must change this
     /// with it, or the terrain ends in a visible edge against the sky.
@@ -229,13 +224,6 @@ pub fn haze_shader_defs() -> Vec<ShaderDefVal> {
         bits("CHUNK_HAZE_RATE_G", g),
         bits("CHUNK_HAZE_RATE_B", b),
     ]
-}
-
-/// What the shader fogs toward so that a surface fully fogged comes out as
-/// `seen` (sRGB): the tonemapper darkens the fog colour, see [`TONEMAP_DARKENING_SRGB`].
-pub fn fog_toward(seen: [f32; 3]) -> [f32; 3] {
-    let lift = |i: usize| f32::from(TONEMAP_DARKENING_SRGB[i]) / 255.0;
-    [0, 1, 2].map(|i| (seen[i] + lift(i)).min(1.0))
 }
 
 /// The distance the chunk shader gives Bevy's exponential-squared fog for a surface `distance_m`

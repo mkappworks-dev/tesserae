@@ -63,7 +63,7 @@ const CLEAR_SHARE: f32 = 0.6;
 fn water_fog(hue: [f32; 3], reach_m: f32) -> DistanceFog {
     DistanceFog {
         color: {
-            let [r, g, b] = fog::fog_toward(hue);
+            let [r, g, b] = hue;
             Color::srgb(r, g, b)
         },
         falloff: FogFalloff::Linear {
@@ -151,7 +151,7 @@ fn scattered_hue(look: &WaterLook) -> [f32; 3] {
 /// terrain that is not drawn, so a void underwater is not the dry sky.
 fn fluid_fog(hue: [f32; 3], dimming: u8) -> DistanceFog {
     let settings = FogSettings {
-        color: fog::fog_toward(hue),
+        color: hue,
         sky: hue,
         ..FogSettings::default()
     };
@@ -195,6 +195,7 @@ impl Submersion {
 /// them while under must not undo.
 #[derive(SystemParam)]
 struct Dry<'w> {
+    tonemapper: Option<Res<'w, crate::render::tonemap::Tonemapper>>,
     settings: Res<'w, FogSettings>,
     streaming: Res<'w, StreamingSettings>,
     declared: Option<Res<'w, DeclaredStreaming>>,
@@ -260,6 +261,8 @@ fn apply_submersion(
             };
             // Water is dark at night as the ground is; a fluid that gives off light keeps its own.
             let hue = if fluid.emits { hue } else { ambient.shade(hue) };
+            // The clear colour and the fog both end in it, so the void and the fogged bed agree.
+            let hue = crate::render::tonemap::shown_as(dry.tonemapper.as_deref(), hue);
             clear.0 = Color::srgb(hue[0], hue[1], hue[2]);
             if look.is_some() {
                 commands.entity(main).insert(Wobble {
@@ -431,8 +434,6 @@ mod tests {
         }
     }
 
-    /// The water's colour as the tonemapper will show it, from the palette
-    /// bytes above plus the tonemapper's (10, 14, 22) darkening.
     fn near(a: Color, b: Color) -> bool {
         let (a, b) = (a.to_srgba(), b.to_srgba());
         [a.red - b.red, a.green - b.green, a.blue - b.blue]
@@ -440,8 +441,9 @@ mod tests {
             .all(|d| d.abs() < 1e-6)
     }
 
+    /// The palette's water colour: with no tonemapper to compensate through, as authored.
     fn water_fog_colour() -> Color {
-        Color::srgb(30.0 / 255.0, 74.0 / 255.0, 142.0 / 255.0)
+        Color::srgb(20.0 / 255.0, 60.0 / 255.0, 120.0 / 255.0)
     }
 
     #[test]
@@ -520,7 +522,7 @@ mod tests {
         assert!(lava > 4.0 * water, "{lava} against {water}");
         assert!(near(
             rig.fog(rig.main).unwrap().color,
-            Color::srgb(230.0 / 255.0, 94.0 / 255.0, 32.0 / 255.0)
+            Color::srgb(220.0 / 255.0, 80.0 / 255.0, 10.0 / 255.0)
         ));
     }
 
