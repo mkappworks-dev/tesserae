@@ -226,7 +226,25 @@ them.
 
 ### Look targets
 
-Filled in from the user's marks on the mood board, before ticket 05 starts.
+From the user's marks and notes on 2026-12-01 on twenty stills (twelve pack
+screenshots, eight landscape photographs), read back to the user and confirmed:
+
+- **Saturation:** vivid greens, but natural; a moderate lift, not a punchy one.
+- **Contrast and shadows:** dark where things meet, from AO and contact
+  shadows, while shadows keep their detail: more midtone contrast, no crushed
+  blacks, no lifted pastel shadows.
+- **Distance:** the near ground crisp and far ridges fading softly blue, as
+  ticket 02 left it.
+- **Light:** bright and lively; dull, flat light was marked down.
+- **Warmth:** slightly warm; never an orange or golden wash over everything.
+- **Pastel:** a pastel sky is fine; no pink or lilac grade on the land.
+- **Bloom:** some glow round the sun and bright things, smaller and softer
+  than a big sun bloom.
+- **Light shafts:** between trunks and through gaps, from subtle to strong
+  beams, but with no mist or fog round them: every still marked down for fog
+  or haze had it as the fault.
+- **Fog and haze:** none added. The one mist liked lies low between jungle
+  crowns; fog that greys or hides the distance is out.
 
 ### The near horizon
 
