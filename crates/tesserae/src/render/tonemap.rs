@@ -72,7 +72,9 @@ fn build(mut commands: Commands, luts: Option<Res<TonemappingLuts>>, images: Res
     };
     match Tonemapper::from_lut(image) {
         Some(tonemapper) => commands.insert_resource(tonemapper),
-        None => warn!("TonyMcMapface's LUT is not a 48³ Rgb9e5 image; colours go uncompensated"),
+        None => {
+            warn_once!("TonyMcMapface's LUT is not a 48³ Rgb9e5 image; colours go uncompensated")
+        }
     }
 }
 

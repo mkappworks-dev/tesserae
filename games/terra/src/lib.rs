@@ -817,7 +817,7 @@ fn bedding(biome: &str) -> Option<Vec<BiomeStratum>> {
 }
 
 /// Vivid greens that stay natural and a little cool, with more midtone contrast and deeper
-/// shadows that keep their detail: the user's pick on captures, after a mood board.
+/// shadows that keep their detail.
 fn look() -> LookDef {
     let section = |saturation, contrast| GradeSection {
         saturation,

@@ -240,6 +240,7 @@ fn apply_submersion(
     let ambient = dry.sky.as_ref().map_or(Light::NOON, |sky| sky.0.ambient);
     let changed = dry.settings.is_changed()
         || dry.streaming.is_changed()
+        || dry.tonemapper.as_ref().is_some_and(|t| t.is_changed())
         || state.repaint
         || state.ambient != Some(ambient);
     if under == state.under && !(under.is_some() && changed) {

@@ -84,9 +84,9 @@ fn bloom(
         return;
     };
     let (entity, now, hdr) = *camera;
-    let wanted = drawn(&preferences, switch.as_deref(), hdr)
-        .bloom
-        .then(|| Bloom {
+    // At intensity 0 Bevy would still run the whole mip chain for nothing.
+    let wanted =
+        (drawn(&preferences, switch.as_deref(), hdr).bloom && look.0.bloom > 0.0).then(|| Bloom {
             intensity: look.0.bloom,
             ..Bloom::NATURAL
         });

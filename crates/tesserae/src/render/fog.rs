@@ -144,9 +144,9 @@ fn density(settings: &FogSettings, reach_m: f32) -> f32 {
 /// metres.
 ///
 /// No Voxel size is taken, deliberately: the fog is the same at any Voxel size
-/// (ADR-0003). The falloff is exponential squared, which is under 2% out to
-/// the join of levels 1 and 2 at the default distances, so the full-detail
-/// rings are left to [`HAZE`]. An opacity of 0 gives a density of 0 and no fog.
+/// (ADR-0003). The density is exponential squared's; the chunk shader raises the
+/// distance to [`FogSettings::power`] so the fade closes in near the reach, with
+/// the same opacity there. An opacity of 0 gives a density of 0 and no fog.
 pub fn distance_fog(
     settings: &FogSettings,
     view_distance_m: f32,
@@ -188,11 +188,11 @@ pub fn streamed_fog(
     )
 }
 
-/// Aerial perspective: a haze in metres, beside the reach-sized fade, so a
-/// surface at 100 m reads farther off than one at 2 m whatever the reach. It
-/// fades toward the same fog colour, blue first, which cools what it fades. It
-/// stops at [`Haze::most`], so the far terrain is still seen until the
-/// reach-sized fade takes it.
+/// Aerial perspective: a faint haze in metres, beside the reach-sized fade,
+/// from [`Haze::start_m`] on so the full-detail rings stay clear. It fades
+/// toward the same fog colour, blue first, which cools what it fades. It stops
+/// at [`Haze::most`], so the far terrain is still seen until the reach-sized
+/// fade takes it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Haze {
     /// The share of a surface's colour the haze replaces, however far.
@@ -678,10 +678,8 @@ mod tests {
 
     #[test]
     fn the_haze_leaves_the_near_rings_clear_and_never_hides_the_terrain() {
-        // Edit these with the reason if the haze changes. Until the Look overhaul's
-        // ticket 02 a surface at 110 m had to read farther than one at 2 m; at most
-        // 0.2 from the Eye the haze washed out hills a few hundred metres off, so the
-        // user chose on captures a faint haze that starts past level 3 at Medium.
+        // Values chosen on captures: a stronger or nearer haze washed out hills a few
+        // hundred metres off.
         assert_eq!(HAZE.opacity_at(HAZE.start_m), [0.0; 3]);
         let [r, _, b] = HAZE.opacity_at(3000.0);
         assert!(b > 0.04 && r > 0.02, "3 km: {r} {b}");

@@ -361,11 +361,18 @@ fn follow_view(
     };
     let fog = Vec4::new(reach_m, power, 0.0, 0.0);
     let (preferences, switch, look) = sway;
-    let preferences = preferences.as_deref().cloned().unwrap_or_default();
+    let fallback;
+    let preferences = match preferences.as_deref() {
+        Some(preferences) => preferences,
+        None => {
+            fallback = Preferences::default();
+            &fallback
+        }
+    };
     let drawn = super::graphics::drawn(
-        &preferences,
+        preferences,
         switch.as_deref(),
-        super::anti_alias::chosen(&preferences),
+        super::anti_alias::chosen(preferences),
     );
     let look = look.map_or(tesserae_core::look::Look::NEUTRAL, |l| l.0);
     let lean_m = crate::render::sway::lean_m(look.sway, drawn.sway, preferences.reduced_motion);

@@ -417,3 +417,9 @@ missing `look`, is the engine's neutral Look: global exposure, white balance,
 hue and post-saturation, a `grade-section` each for shadows, midtones and
 highlights, and the strengths of bloom, sway and light shafts. It is data only
 and changes nothing a World holds. A Declaration for 0.1 or 0.2 loads with none.
+
+Line 0.3's `appearance` record gained a `sway` field, the `sway` enum `none` or
+`rooted`, so every `appearance` a 0.3 guest builds names one; data-only TOML may
+leave it out for `none`. A plant marked `rooted` leans with the Wind on the
+Client. It is drawn only and changes nothing a World holds. A Declaration for
+0.1 or 0.2 loads with every Material `none`.
