@@ -6,6 +6,7 @@ pub mod clouds;
 pub mod fog;
 pub mod quad_buffer;
 pub mod sky;
+pub mod sway;
 pub(crate) mod texture_atlas;
 pub(crate) mod texture_mips;
 pub(crate) mod tile_icon;

@@ -25,6 +25,7 @@ pub mod inventory;
 pub mod layout;
 pub mod light;
 pub mod lod;
+pub mod look;
 pub mod loot;
 pub mod map;
 pub mod marker;

@@ -210,6 +210,7 @@ fn combustion(c: old::CombustionDef) -> content::CombustionDef {
 pub(crate) fn declaration(d: old::Declaration, log: &LogHandle) -> content::Declaration {
     content::Declaration {
         water_looks: Vec::new(),
+        look: None,
         materials: d.materials.into_iter().map(material).collect(),
         shapes: d.shapes.into_iter().map(shape).collect(),
         appearance: d
@@ -219,6 +220,7 @@ pub(crate) fn declaration(d: old::Declaration, log: &LogHandle) -> content::Decl
                 material: a.material,
                 texture: None,
                 variation: content::TileVariation::Fixed,
+                sway: content::Sway::None,
                 color: types::Srgba {
                     r: a.color.r,
                     g: a.color.g,

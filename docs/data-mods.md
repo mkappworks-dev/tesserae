@@ -57,6 +57,16 @@ each) and `roughness`. Whatever is left out is pure water's; a Material tagged
 `water` with no row draws as pure water too. A row naming anything but a blended
 Fluid is a load error naming the Mod and row.
 
+A Game may add a `[look]` table: how its finished picture is graded and how
+strongly each effect draws, the same at every Graphics preset. `exposure` (EV,
+-4 to 4), `temperature` and `tint` (-1 to 1), `hue-deg` (-180 to 180),
+`post-saturation` (0 to 2); `[look.shadows]`, `[look.midtones]` and
+`[look.highlights]` each with `saturation` (0 to 2), `contrast`, `gamma` and
+`gain` (0.5 to 2) and `lift` (-0.5 to 0.5); `bloom` (0 to 1), `sway` and
+`shafts` (0 to 2). Whatever is left out is the engine's neutral Look. A `[look]`
+from a Mod that is not the Game, or a value out of bounds, is a load error
+naming the Mod and the field.
+
 An appearance row may add `texture = "art/rock.png"`: a PNG inside the Mod
 directory, exactly 48 by 16 pixels (three 16 by 16 faces), used for Material
 surfaces and item previews. A Game's `[world.character]` takes `pixel-m`,

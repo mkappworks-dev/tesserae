@@ -410,6 +410,7 @@ impl Guest for Tidewater {
             marker_kinds: Vec::new(),
             death_marker_kind: None,
             water_looks: Vec::new(),
+            look: None,
             templates: templates::templates(),
             settlements: structures::settlements(),
             voxel_uses: Vec::new(),

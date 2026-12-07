@@ -20,8 +20,8 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = runpy.run_path(str(ROOT / 'scripts/profile-frames'))
-# Noon, the Day curve's sunrise and sunset keys, and a full-moon midnight.
-TIMES = {'noon': '12:00', 'dawn': '06:00', 'dusk': '18:00', 'night': '0 00:00'}
+# Noon, mid-morning, the Day curve's sunrise and sunset keys, and a full-moon midnight.
+TIMES = {'noon': '12:00', 'morning': '09:00', 'dawn': '06:00', 'dusk': '18:00', 'night': '0 00:00'}
 # Fixtures whose Eye moves are captured where the runner's flight ends, not once still.
 MOVES = ['TESSERAE_SCREENSHOT_SPEED_M_S', 'TESSERAE_SCREENSHOT_TURN_DEG', 'TESSERAE_SCREENSHOT_DIVE_M']
 

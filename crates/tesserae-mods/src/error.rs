@@ -96,6 +96,10 @@ pub enum ModError {
         id: String,
         source: SkyError,
     },
+    Look {
+        id: String,
+        source: tesserae_core::ParamError,
+    },
     Material {
         id: String,
         row: usize,
@@ -384,6 +388,7 @@ impl fmt::Display for ModError {
                 write!(f, "mod `{id}`: {what}: {source}")
             }
             ModError::Sky { id, source } => write!(f, "mod `{id}`: world: {source}"),
+            ModError::Look { id, source } => write!(f, "mod `{id}`: {source}"),
             ModError::Material {
                 id,
                 row,

@@ -66,6 +66,74 @@ struct Data {
     settlements: Vec<settlement::Settlement>,
     #[serde(default, rename = "water-looks")]
     water_looks: Vec<WaterLook>,
+    look: Option<Look>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct Look {
+    exposure: Option<f32>,
+    temperature: Option<f32>,
+    tint: Option<f32>,
+    hue_deg: Option<f32>,
+    post_saturation: Option<f32>,
+    shadows: Option<GradeSection>,
+    midtones: Option<GradeSection>,
+    highlights: Option<GradeSection>,
+    bloom: Option<f32>,
+    sway: Option<f32>,
+    shafts: Option<f32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GradeSection {
+    saturation: Option<f32>,
+    contrast: Option<f32>,
+    gamma: Option<f32>,
+    gain: Option<f32>,
+    lift: Option<f32>,
+}
+
+impl Look {
+    fn into_def(self) -> content::LookDef {
+        let section = |s: Option<GradeSection>| {
+            s.map(|s| content::GradeSection {
+                saturation: s.saturation,
+                contrast: s.contrast,
+                gamma: s.gamma,
+                gain: s.gain,
+                lift: s.lift,
+            })
+        };
+        content::LookDef {
+            exposure: self.exposure,
+            temperature: self.temperature,
+            tint: self.tint,
+            hue_deg: self.hue_deg,
+            post_saturation: self.post_saturation,
+            shadows: section(self.shadows),
+            midtones: section(self.midtones),
+            highlights: section(self.highlights),
+            bloom: self.bloom,
+            sway: self.sway,
+            shafts: self.shafts,
+        }
+    }
+}
+
+/// A file holding only a `[look]` table, as a data Game writes one, resolved over the neutral Look
+/// and validated: what a Look pack, and the `dev` tuning file, will hand the Client.
+pub fn look_from_toml(text: &str) -> Result<tesserae_core::look::Look, String> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct File {
+        look: Look,
+    }
+    let file: File = toml::from_str(text).map_err(|e| e.to_string())?;
+    let look = crate::convert::look(&file.look.into_def());
+    look.validate().map_err(|e| e.to_string())?;
+    Ok(look)
 }
 
 #[derive(Deserialize)]
@@ -161,6 +229,16 @@ struct Appearance {
     texture: Option<String>,
     #[serde(default)]
     variation: Variation,
+    #[serde(default)]
+    sway: Sway,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+enum Sway {
+    #[default]
+    None,
+    Rooted,
 }
 
 #[derive(Deserialize, Default)]
@@ -302,6 +380,7 @@ pub(crate) fn parse(id: &str, payload: &CheckedPayload) -> Result<Declaration, M
     let data = decode(id, payload.bytes())?;
     let srgb = |[r, g, b]: [u8; 3]| content::Srgba { r, g, b, a: 255 };
     Ok(Declaration {
+        look: data.look.map(Look::into_def),
         water_looks: data
             .water_looks
             .into_iter()
@@ -356,6 +435,10 @@ pub(crate) fn parse(id: &str, payload: &CheckedPayload) -> Result<Declaration, M
                         Variation::Fixed => content::TileVariation::Fixed,
                         Variation::Turned => content::TileVariation::Turned,
                         Variation::TurnedAndPatched => content::TileVariation::TurnedAndPatched,
+                    },
+                    sway: match a.sway {
+                        Sway::None => content::Sway::None,
+                        Sway::Rooted => content::Sway::Rooted,
                     },
                 })
             })

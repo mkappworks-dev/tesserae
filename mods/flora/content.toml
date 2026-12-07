@@ -703,21 +703,25 @@ variation = "turned-and-patched"
 
 [[appearance]]
 material = "oak_sapling"
+sway = "rooted"
 color = [83, 114, 43, 255]
 texture = "art/oak_sapling.png"
 
 [[appearance]]
 material = "tuft"
+sway = "rooted"
 color = [109, 167, 81, 255]
 texture = "art/tuft.png"
 
 [[appearance]]
 material = "poppy"
+sway = "rooted"
 color = [133, 104, 42, 255]
 texture = "art/poppy.png"
 
 [[appearance]]
 material = "daisy"
+sway = "rooted"
 color = [153, 172, 142, 255]
 texture = "art/daisy.png"
 
@@ -739,6 +743,7 @@ variation = "turned-and-patched"
 
 [[appearance]]
 material = "birch_sapling"
+sway = "rooted"
 color = [116, 144, 53, 255]
 texture = "art/birch_sapling.png"
 
@@ -755,6 +760,7 @@ variation = "turned-and-patched"
 
 [[appearance]]
 material = "pine_sapling"
+sway = "rooted"
 color = [60, 91, 55, 255]
 texture = "art/pine_sapling.png"
 
@@ -771,6 +777,7 @@ variation = "turned-and-patched"
 
 [[appearance]]
 material = "palm_sapling"
+sway = "rooted"
 color = [90, 137, 53, 255]
 texture = "art/palm_sapling.png"
 
@@ -787,6 +794,7 @@ variation = "turned-and-patched"
 
 [[appearance]]
 material = "acacia_sapling"
+sway = "rooted"
 color = [128, 136, 51, 255]
 texture = "art/acacia_sapling.png"
 
@@ -815,6 +823,7 @@ variation = "turned-and-patched"
 
 [[appearance]]
 material = "jungle_sapling"
+sway = "rooted"
 color = [75, 125, 50, 255]
 texture = "art/jungle_sapling.png"
 
@@ -843,6 +852,7 @@ variation = "turned-and-patched"
 
 [[appearance]]
 material = "swamp_sapling"
+sway = "rooted"
 color = [93, 105, 48, 255]
 texture = "art/swamp_sapling.png"
 
@@ -871,6 +881,7 @@ variation = "turned-and-patched"
 
 [[appearance]]
 material = "apple_sapling"
+sway = "rooted"
 color = [96, 117, 50, 255]
 texture = "art/apple_sapling.png"
 
@@ -899,6 +910,7 @@ variation = "turned-and-patched"
 
 [[appearance]]
 material = "orange_sapling"
+sway = "rooted"
 color = [86, 117, 48, 255]
 texture = "art/orange_sapling.png"
 
@@ -927,6 +939,7 @@ variation = "turned-and-patched"
 
 [[appearance]]
 material = "cherry_sapling"
+sway = "rooted"
 color = [102, 129, 56, 255]
 texture = "art/cherry_sapling.png"
 
@@ -997,26 +1010,31 @@ texture = "art/jungle_wood.png"
 
 [[appearance]]
 material = "dandelion"
+sway = "rooted"
 color = [156, 155, 42, 255]
 texture = "art/dandelion.png"
 
 [[appearance]]
 material = "orchid"
+sway = "rooted"
 color = [104, 112, 130, 255]
 texture = "art/orchid.png"
 
 [[appearance]]
 material = "tall_grass"
+sway = "rooted"
 color = [103, 166, 84, 255]
 texture = "art/tall_grass.png"
 
 [[appearance]]
 material = "dry_grass"
+sway = "rooted"
 color = [206, 180, 101, 255]
 texture = "art/dry_grass.png"
 
 [[appearance]]
 material = "fern"
+sway = "rooted"
 color = [78, 143, 79, 255]
 texture = "art/fern.png"
 

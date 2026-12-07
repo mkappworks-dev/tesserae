@@ -21,6 +21,7 @@ mod death;
 pub mod drawn_mask;
 mod drops;
 pub mod edit;
+mod effects;
 mod frame;
 mod game_mode;
 mod graphics;
@@ -41,6 +42,7 @@ pub mod lag;
 mod layout;
 mod layout_menu;
 pub(crate) mod loading;
+mod look;
 mod map_cache;
 mod map_pop;
 mod map_tools;
@@ -102,7 +104,7 @@ pub fn plugin(app: &mut App) {
     app.add_plugins(capture::plugin);
     #[cfg(feature = "profiling")]
     app.add_plugins((holes::plugin, lag::plugin, sight::plugin));
-    app.add_plugins(graphics::plugin);
+    app.add_plugins((graphics::plugin, look::plugin, effects::plugin));
     app.add_plugins((
         save::plugin,
         quality::plugin,

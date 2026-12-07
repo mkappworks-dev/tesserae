@@ -409,3 +409,11 @@ data declarations; an unbound Cause is silent. Cold-fluid entry/exit uses
 or select the underwater water Soundscape. Burn uses the Vitals detail trim.
 Health damage and hurt/death timing are unchanged. Older 0.1/0.2 declarations
 retain their existing adaptation without Cause bindings.
+
+Line 0.3 also gained a `look-def` record, an optional `look` field of
+`declaration` from the Game only: a Mod that is not the Game and sets it is
+refused, naming the Mod. Every field is optional and a missing one, like a
+missing `look`, is the engine's neutral Look: global exposure, white balance,
+hue and post-saturation, a `grade-section` each for shadows, midtones and
+highlights, and the strengths of bloom, sway and light shafts. It is data only
+and changes nothing a World holds. A Declaration for 0.1 or 0.2 loads with none.

@@ -86,6 +86,16 @@ interface content {
         texture: option<list<u8>>,
         /// How the texture varies from Voxel to Voxel. Untextured, it is ignored.
         variation: tile-variation,
+        /// Whether the Material, drawn as a cross, leans in the Wind.
+        sway: sway,
+    }
+
+    /// How a Material drawn as a cross moves in the Wind. Closed in 0.3.
+    enum sway {
+        /// Still: anything that is not a plant standing free, or climbs a wall.
+        none,
+        /// Rooted at its base: its top leans along the Wind, its base does not.
+        rooted,
     }
 
     /// How light behaves in one of this Mod's water Materials, which must be a
@@ -1569,5 +1579,43 @@ interface content {
         settlements: list<settlement-def>,
         /// At most 16 rows, one per water Material.
         water-looks: list<water-look>,
+        /// The Game's Look, from the Game only. `none` is the engine's neutral
+        /// Look, and so is each field left `none`.
+        look: option<look-def>,
+    }
+
+    /// How the finished picture is graded and how strongly each effect draws:
+    /// the Game's artistic choice, the same at every Graphics preset. A Player's
+    /// Look pack may replace it on their own Client.
+    record look-def {
+        /// In EV, from -4 to 4: +1 doubles the light.
+        exposure: option<f32>,
+        /// White balance from -1 (cool) to 1 (warm).
+        temperature: option<f32>,
+        /// From -1 (green) to 1 (magenta).
+        tint: option<f32>,
+        /// A turn of every hue, from -180 to 180 degrees.
+        hue-deg: option<f32>,
+        /// Saturation after the tonemapper, from 0 to 2.
+        post-saturation: option<f32>,
+        shadows: option<grade-section>,
+        midtones: option<grade-section>,
+        highlights: option<grade-section>,
+        /// Bloom's intensity, from 0 to 1; the engine's is 0.15.
+        bloom: option<f32>,
+        /// How far swaying plants lean in the Wind, from 0 to 2.
+        sway: option<f32>,
+        /// How strongly the sun's light shafts show, from 0 to 2.
+        shafts: option<f32>,
+    }
+
+    /// One tonal range's grade. Saturation from 0 to 2; contrast, gamma and
+    /// gain from 0.5 to 2; lift from -0.5 to 0.5.
+    record grade-section {
+        saturation: option<f32>,
+        contrast: option<f32>,
+        gamma: option<f32>,
+        gain: option<f32>,
+        lift: option<f32>,
     }
 }

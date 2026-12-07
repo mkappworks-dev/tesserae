@@ -46,8 +46,10 @@ compiled out of the chunk shader), `level0-only` (coarse levels are not drawn),
 `no-shadows` (the sun casts no shadow map) and five that replace the
 anti-aliasing setting, one at a time: `msaa-off`, `msaa-4`, `msaa-2`, `fxaa` and
 `smaa` (the last two with MSAA off), and `ldr`, which renders the World camera
-without HDR and draws its colours uncompensated. The hand camera takes the
-Player camera's sample count. A normal build compiles none of them.
+without HDR and draws its colours uncompensated. Four take one part of the Look
+away, to measure it alone: `neutral-grade` (no colour grade, the effects at the
+Look's strengths), `no-bloom`, `no-sway` and `no-shafts`. The hand camera takes
+the Player camera's sample count. A normal build compiles none of them.
 
 `--graphics low`, `medium` or `high` chooses the Graphics preset, which effects
 draw, over the profile's, as `--quality` chooses the Distance preset; it is
@@ -299,9 +301,9 @@ before-and-after captures:
   spawn, looking south and up toward the noon sun.
 
 `scripts/capture-fixtures` takes the review pictures from these Eyes at noon,
-dawn, dusk or a full-moon midnight, offscreen, once every level has filled; with
-`--record` it takes a short recording instead. Captures are for review only:
-keep them in one folder under `/tmp`, never in the repository.
+09:00, dawn, dusk or a full-moon midnight, offscreen, once every level has
+filled; with `--record` it takes a short recording instead. Captures are for
+review only: keep them in one folder under `/tmp`, never in the repository.
 
 `restart` and `revisit` need a `TESSERAE_WORLD_DIR` that does not exist yet and
 refuse to start otherwise; the runner gives each run a `world` folder inside its

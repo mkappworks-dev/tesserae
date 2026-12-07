@@ -8,12 +8,12 @@ use serde::{Deserialize, Serialize};
 use super::anti_alias::AntiAliasing;
 use super::profile::Preferences;
 
-pub(super) fn plugin(app: &mut App) {
+pub(super) fn plugin(_app: &mut App) {
     #[cfg(any(feature = "dev", feature = "profiling"))]
     if let Ok(var) = std::env::var("TESSERAE_GRAPHICS") {
         match parse(&var) {
             Some(preset) => {
-                app.insert_resource(Switch(preset));
+                _app.insert_resource(Switch(preset));
             }
             None => warn!("TESSERAE_GRAPHICS ignored: {var:?} is not low, medium or high"),
         }
@@ -166,11 +166,19 @@ pub(crate) fn drawn(preferences: &Preferences, switch: Option<&Switch>, aa: Anti
         }
     };
     Drawn {
-        bloom: effects.bloom,
-        sway: effects.sway,
+        bloom: effects.bloom && !diag("TESSERAE_DIAG_NO_BLOOM"),
+        sway: effects.sway && !diag("TESSERAE_DIAG_NO_SWAY"),
         ambient_occlusion: (effects.ambient_occlusion && aa.msaa() == Msaa::Off).then_some(quality),
-        light_shafts: effects.light_shafts,
+        light_shafts: effects.light_shafts && !diag("TESSERAE_DIAG_NO_SHAFTS"),
     }
+}
+
+/// A `profiling` build's switch that takes one effect away, to measure what it costs alone.
+fn diag(_name: &str) -> bool {
+    #[cfg(feature = "profiling")]
+    return crate::profiling::switch(_name);
+    #[cfg(not(feature = "profiling"))]
+    false
 }
 
 #[cfg(test)]

@@ -14,10 +14,10 @@ mod textures;
 
 use tesserae::mods::content::{
     Appearance, BiomeDef, BiomeSelectors, BiomeStratum, BurnAfter, BurnEnd, ClimateParams,
-    CombustionDef, FluidDef, FluidState, GroundParams, HeatDef, ItemDef, MarkerIcon, MarkerKindDef,
-    MaterialDef, Occlusion, OreDef, Reactant, ReactionDef, ReactionSide, RecipeDef, RecipeStack,
-    RenderClass, SelectorRange, ShapeDef, SkyFog, SurfaceFeature, TileVariation, ToolDef, ToolKind,
-    ViewParams, WaterLook, WaterParams,
+    CombustionDef, FluidDef, FluidState, GradeSection, GroundParams, HeatDef, ItemDef, LookDef,
+    MarkerIcon, MarkerKindDef, MaterialDef, Occlusion, OreDef, Reactant, ReactionDef, ReactionSide,
+    RecipeDef, RecipeStack, RenderClass, SelectorRange, ShapeDef, SkyFog, SurfaceFeature, Sway,
+    TileVariation, ToolDef, ToolKind, ViewParams, WaterLook, WaterParams,
 };
 use tesserae::mods::types::{Arm, CollisionBox, ConnectDef, NodeBox, Srgba};
 
@@ -134,6 +134,7 @@ pub(crate) fn appearance(material: &str, base: [u8; 4]) -> Appearance {
         },
         texture: Some(texture),
         variation: variation(material),
+        sway: Sway::None,
     }
 }
 
@@ -754,6 +755,7 @@ impl Guest for Terra {
                     a: 255,
                 }),
             }],
+            look: Some(look()),
             templates: templates::templates(),
             settlements: structures::settlements(),
             voxel_uses: Vec::new(),
@@ -812,4 +814,29 @@ fn bedding(biome: &str) -> Option<Vec<BiomeStratum>> {
             deep,
         ],
     })
+}
+
+/// Vivid greens that stay natural and a little cool, with more midtone contrast and deeper
+/// shadows that keep their detail: the user's pick on captures, after a mood board.
+fn look() -> LookDef {
+    let section = |saturation, contrast| GradeSection {
+        saturation,
+        contrast,
+        gamma: None,
+        gain: None,
+        lift: None,
+    };
+    LookDef {
+        exposure: Some(0.1),
+        temperature: None,
+        tint: None,
+        hue_deg: None,
+        post_saturation: Some(1.10),
+        shadows: Some(section(None, Some(1.06))),
+        midtones: Some(section(Some(1.12), Some(1.16))),
+        highlights: None,
+        bloom: None,
+        sway: None,
+        shafts: None,
+    }
 }

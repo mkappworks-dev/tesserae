@@ -225,61 +225,73 @@ remove-time-s = 0.05
 
 [[appearance]]
 material = "wheat_sprout"
+sway = "rooted"
 color = [104, 162, 55, 255]
 texture = "art/wheat_sprout.png"
 
 [[appearance]]
 material = "wheat_young"
+sway = "rooted"
 color = [125, 165, 55, 255]
 texture = "art/wheat_young.png"
 
 [[appearance]]
 material = "wheat_green"
+sway = "rooted"
 color = [152, 175, 61, 255]
 texture = "art/wheat_green.png"
 
 [[appearance]]
 material = "wheat_ripe"
+sway = "rooted"
 color = [189, 181, 70, 255]
 texture = "art/wheat_ripe.png"
 
 [[appearance]]
 material = "carrot_sprout"
+sway = "rooted"
 color = [97, 169, 65, 255]
 texture = "art/carrot_sprout.png"
 
 [[appearance]]
 material = "carrot_young"
+sway = "rooted"
 color = [90, 169, 66, 255]
 texture = "art/carrot_young.png"
 
 [[appearance]]
 material = "carrot_green"
+sway = "rooted"
 color = [83, 165, 65, 255]
 texture = "art/carrot_green.png"
 
 [[appearance]]
 material = "carrot_ripe"
+sway = "rooted"
 color = [128, 157, 63, 255]
 texture = "art/carrot_ripe.png"
 
 [[appearance]]
 material = "potato_sprout"
+sway = "rooted"
 color = [93, 161, 63, 255]
 texture = "art/potato_sprout.png"
 
 [[appearance]]
 material = "potato_young"
+sway = "rooted"
 color = [88, 157, 64, 255]
 texture = "art/potato_young.png"
 
 [[appearance]]
 material = "potato_green"
+sway = "rooted"
 color = [79, 149, 63, 255]
 texture = "art/potato_green.png"
 
 [[appearance]]
 material = "potato_ripe"
+sway = "rooted"
 color = [121, 136, 68, 255]
 texture = "art/potato_ripe.png"
 

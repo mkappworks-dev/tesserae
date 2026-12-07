@@ -46,6 +46,7 @@ fn slab(name: &str) -> content::ShapeDef {
 pub(super) fn declaring(materials: &[&str], shapes: &[&str]) -> Declaration {
     Declaration {
         water_looks: Vec::new(),
+        look: None,
         materials: materials.iter().map(|n| material(n)).collect(),
         shapes: shapes.iter().map(|n| slab(n)).collect(),
         appearance: Vec::new(),
@@ -691,6 +692,7 @@ fn preview_texture_payloads_are_bounded_and_name_the_invalid_appearance_row() {
         },
         texture,
         variation: content::TileVariation::Fixed,
+        sway: content::Sway::None,
     };
     for len in [
         0,
@@ -2895,4 +2897,90 @@ fn a_bad_cloud_layer_is_a_load_error_naming_the_field() {
         };
         assert!(declare_sky(Some(s), true).is_ok(), "{layer:?}");
     }
+}
+
+fn declare_look(look: Option<content::LookDef>, is_root: bool) -> Result<Applied, ModError> {
+    let mut d = declaring(&[], &[]);
+    d.look = look;
+    let mut load = Load::new();
+    apply(d, "game", &mut load.tables, &mut load.registry, is_root)
+}
+
+fn look_def() -> content::LookDef {
+    content::LookDef {
+        exposure: None,
+        temperature: None,
+        tint: None,
+        hue_deg: None,
+        post_saturation: None,
+        shadows: None,
+        midtones: None,
+        highlights: None,
+        bloom: None,
+        sway: None,
+        shafts: None,
+    }
+}
+
+#[test]
+fn a_look_is_the_games_alone_and_none_is_none() {
+    assert_eq!(declare_look(None, true).unwrap().look, None);
+    match declare_look(Some(look_def()), false).unwrap_err() {
+        ModError::NotAGame { id, field } => assert_eq!((id.as_str(), field), ("game", "look")),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(
+        declare_look(Some(look_def()), true).unwrap().look,
+        Some(tesserae_core::look::Look::NEUTRAL),
+        "every field left out is the neutral one"
+    );
+}
+
+#[test]
+fn a_look_out_of_bounds_is_refused_naming_the_mod_and_the_field() {
+    let bad = content::LookDef {
+        midtones: Some(content::GradeSection {
+            saturation: None,
+            contrast: Some(3.0),
+            gamma: None,
+            gain: None,
+            lift: None,
+        }),
+        ..look_def()
+    };
+    let error = declare_look(Some(bad), true).unwrap_err();
+    assert!(
+        matches!(&error, ModError::Look { id, source } if id == "game"
+        && source.field == "look.midtones.contrast")
+    );
+    assert!(
+        error
+            .to_string()
+            .contains("mod `game`: look.midtones.contrast")
+    );
+}
+
+#[test]
+fn a_data_look_decodes_to_what_a_component_declares() {
+    let component = content::LookDef {
+        exposure: Some(0.25),
+        temperature: Some(0.1),
+        hue_deg: Some(-5.0),
+        shadows: Some(content::GradeSection {
+            saturation: None,
+            contrast: None,
+            gamma: None,
+            gain: None,
+            lift: Some(-0.02),
+        }),
+        bloom: Some(0.12),
+        ..look_def()
+    };
+    let data = crate::look_from_toml(
+        "[look]\nexposure = 0.25\ntemperature = 0.1\nhue-deg = -5\nbloom = 0.12\n\n\
+         [look.shadows]\nlift = -0.02\n",
+    )
+    .unwrap();
+    assert_eq!(data, crate::convert::look(&component));
+    assert!(crate::look_from_toml("[look]\nsparkle = 1\n").is_err());
 }

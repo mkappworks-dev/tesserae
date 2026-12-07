@@ -318,3 +318,34 @@ impl From<EditEvent> for guest::EditEvent {
         }
     }
 }
+
+/// A declared Look over the engine's neutral one, field by field; [`Look::validate`] checks it.
+///
+/// [`Look::validate`]: tesserae_core::look::Look::validate
+pub fn look(def: &content::LookDef) -> tesserae_core::look::Look {
+    use tesserae_core::look::{Look, Section};
+    let section = |s: &Option<content::GradeSection>| {
+        let n = Section::NEUTRAL;
+        s.as_ref().map_or(n, |s| Section {
+            saturation: s.saturation.unwrap_or(n.saturation),
+            contrast: s.contrast.unwrap_or(n.contrast),
+            gamma: s.gamma.unwrap_or(n.gamma),
+            gain: s.gain.unwrap_or(n.gain),
+            lift: s.lift.unwrap_or(n.lift),
+        })
+    };
+    let n = Look::NEUTRAL;
+    Look {
+        exposure: def.exposure.unwrap_or(n.exposure),
+        temperature: def.temperature.unwrap_or(n.temperature),
+        tint: def.tint.unwrap_or(n.tint),
+        hue_deg: def.hue_deg.unwrap_or(n.hue_deg),
+        post_saturation: def.post_saturation.unwrap_or(n.post_saturation),
+        shadows: section(&def.shadows),
+        midtones: section(&def.midtones),
+        highlights: section(&def.highlights),
+        bloom: def.bloom.unwrap_or(n.bloom),
+        sway: def.sway.unwrap_or(n.sway),
+        shafts: def.shafts.unwrap_or(n.shafts),
+    }
+}

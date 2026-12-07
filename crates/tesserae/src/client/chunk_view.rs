@@ -339,6 +339,7 @@ fn follow_view(
     (terrain, wind): (Res<TerrainMaterial>, Res<CurrentWind>),
     submersion: Option<Res<super::underwater::Submersion>>,
     tonemapper: Option<Res<crate::render::tonemap::Tonemapper>>,
+    sway: SwaySettings,
     mut materials: ResMut<Assets<ChunkMaterial>>,
 ) {
     let (Some(settings), Some(streaming)) = (settings, streaming) else {
@@ -359,6 +360,18 @@ fn follow_view(
         settings.power
     };
     let fog = Vec4::new(reach_m, power, 0.0, 0.0);
+    let (preferences, switch, look) = sway;
+    let preferences = preferences.as_deref().cloned().unwrap_or_default();
+    let drawn = super::graphics::drawn(
+        &preferences,
+        switch.as_deref(),
+        super::anti_alias::chosen(&preferences),
+    );
+    let look = look.map_or(tesserae_core::look::Look::NEUTRAL, |l| l.0);
+    let lean_m = crate::render::sway::lean_m(look.sway, drawn.sway, preferences.reduced_motion);
+    let sway_view = crate::render::sway::SwayView {
+        wind: wind.with_w(lean_m),
+    };
     for handle in terrain.all() {
         let Some(now) = materials.get(handle) else {
             continue;
@@ -368,6 +381,7 @@ fn follow_view(
             && view.flow_fade_m == flow_fade_m
             && view.wind == wind
             && view.fog == fog
+            && now.extension.sway_view == sway_view
         {
             continue;
         }
@@ -378,9 +392,17 @@ fn follow_view(
                 wind,
                 fog,
             };
+            material.extension.sway_view = sway_view;
         }
     }
 }
+
+/// What [`follow_view`] reads to set how far plants lean.
+type SwaySettings<'w> = (
+    Option<Res<'w, super::profile::Preferences>>,
+    Option<Res<'w, super::graphics::Switch>>,
+    Option<Res<'w, super::look::CurrentLook>>,
+);
 
 /// `TESSERAE_BLEND_SORT=0` under `dev` draws blended quads in the mesher's
 /// order, so a capture can show what the sort fixes.
@@ -401,8 +423,12 @@ fn add_material(
     images: Option<ResMut<Assets<Image>>>,
     mut palette: MessageReader<crate::content::MaterialPalette>,
     mut water_looks: MessageReader<crate::content::MaterialWaterLooks>,
+    mut sway: MessageReader<crate::content::MaterialSway>,
 ) {
     let mut extension = ChunkMaterialExtension::default();
+    for message in sway.read() {
+        extension.sway = crate::render::sway::table(&message.0);
+    }
     for message in palette.read() {
         extension.apply_palette(message);
     }
@@ -1359,6 +1385,7 @@ mod tests {
             .add_message::<LodUnloaded>()
             .add_message::<crate::content::MaterialPalette>()
             .add_message::<crate::content::MaterialWaterLooks>()
+            .add_message::<crate::content::MaterialSway>()
             .add_message::<crate::content::WorldWind>()
             .add_systems(Startup, add_material);
         add_view_systems(&mut app);
@@ -1457,6 +1484,7 @@ mod tests {
             .init_asset::<Image>()
             .add_message::<crate::content::MaterialPalette>()
             .add_message::<MaterialWaterLooks>()
+            .add_message::<crate::content::MaterialSway>()
             .add_systems(Startup, add_material);
         app.world_mut()
             .write_message(MaterialWaterLooks(vec![(5, WaterLook::PURE)]));

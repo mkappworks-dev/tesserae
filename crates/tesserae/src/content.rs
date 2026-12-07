@@ -383,6 +383,14 @@ pub struct SkyFogTarget {
     pub cloud_scale: f32,
 }
 
+/// The Materials whose crosses lean in the Wind, sent once at session start.
+#[derive(Message, Clone, Debug, PartialEq, Default)]
+pub struct MaterialSway(pub Vec<tesserae_core::MaterialId>);
+
+/// The Game's Look, the neutral one where it declares none, sent once at session start.
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct WorldLook(pub tesserae_core::look::Look);
+
 /// The Game's `sky`, sent once at session start; `None` holds the World at noon.
 #[derive(Message, Clone, Debug, PartialEq)]
 pub struct WorldSky(pub Option<tesserae_core::sky::SkyParams>);
