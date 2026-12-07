@@ -31,9 +31,10 @@ directory, and DESIGN.md lists crates.io as a distribution channel. Either the
 crate `include`s them or crates.io becomes a source-only channel. Unresolved,
 and it must be answered before the first release.
 
-Look packs are not covered by this. They are Mods, loaded from a user directory
-through the WIT contract, shipping their own WESL. `assets/` is the engine's own
-default content only.
+Look packs are not covered by this. They are a Player's Client-side data, never
+Mods, and ship no shader code
+([ADR-0041](0041-look-packs-are-data-not-shader-code.md)). `assets/` is the
+engine's own default content only.
 
 The engine's own shaders are not assets either — they are embedded in the binary
 with `embedded_asset!`, as `bevy_pbr`'s are, so they are watched by

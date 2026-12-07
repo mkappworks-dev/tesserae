@@ -73,9 +73,9 @@ interface content {
         plane,
     }
 
-    /// A placeholder colour for one of this Mod's Materials, read by the
-    /// Client's flat palette until a Look pack replaces it, plus optional
-    /// shared texture artwork. A Material with none is drawn magenta.
+    /// The colour of one of this Mod's Materials, plus optional shared
+    /// texture artwork and how it sways. A Player's Look pack may replace it
+    /// on their own Client, as data. A Material with none is drawn magenta.
     record appearance {
         /// The Material's local name.
         material: string,
@@ -100,7 +100,7 @@ interface content {
 
     /// How light behaves in one of this Mod's water Materials, which must be a
     /// blended Fluid. Every value is optional; the engine's pure water fills
-    /// the rest. A Look pack may replace it as it replaces `appearance`.
+    /// the rest. A Player's Look pack may replace it, as `appearance`.
     record water-look {
         /// The Material's local name.
         material: string,

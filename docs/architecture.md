@@ -8,7 +8,6 @@ flowchart TB
     subgraph SANDBOX["WASM sandbox — untrusted"]
         GAME["Game<br/><i>mod with root manifest</i>"]
         MOD["Content mods<br/><i>blocks, entities, recipes</i>"]
-        LOOK["Look packs<br/><i>WGSL + post settings</i>"]
     end
 
     subgraph MODS["tesserae-mods — ours · no Bevy"]
@@ -30,6 +29,7 @@ flowchart TB
             INTENT["Camera · input · UI"]
             UPLOAD["Mesh upload → Mesh3d"]
             MATEXT["MaterialExtension<br/><i>chunk · water · foliage</i>"]
+            LOOK["Look<br/><i>the Game's, or a Look pack's<br/>data, no shader code</i>"]
         end
     end
 
@@ -51,7 +51,6 @@ flowchart TB
 
     GAME --> WIT
     MOD --> WIT
-    LOOK --> WIT
     WIT --> HOST --> VALIDATE
     HOST --> MODJOBS --> QUEUE --> TICK
     VALIDATE --> QUEUE
@@ -67,7 +66,7 @@ flowchart TB
     JOBS --> MESHER
     STREAM -- "landed on the tick" --> UPLOAD
 
-    LOOK -. WGSL asset .-> MATEXT
+    LOOK -. grade · effect strengths .-> PBR
     UPLOAD --> PBR
     MATEXT --> PBR
     APP --> ECS
@@ -86,15 +85,15 @@ flowchart TB
 
 Orange is untrusted and sandboxed. Blue is ours. Dashed grey is third party.
 
-| Question                      | Answer                                                                                                                                                          |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Where is the engine?**      | All three crates. `tesserae-core` + `tesserae-mods` + `tesserae` _is_ the engine.                                                                               |
-| **Where is the game?**        | Outside the repo. A Game is a WASM Mod with a root manifest — orange box, top. One loader for Games and Mods both.                                              |
-| **Where is Bevy?**            | Dashed grey, bottom. Only `tesserae` touches it: ECS, app, assets, windowing, input, audio, and `bevy_pbr` for all lighting.                                    |
-| **Where is our custom code?** | Blue. `tesserae-core` holds every expensive algorithm with no edge to Bevy or wgpu — that is what makes it benchmarkable. `tesserae` is thin glue.              |
-| **Where is the renderer?**    | There isn't one. `bevy_pbr` rasterizes; we supply meshes and `MaterialExtension` WGSL. The decision that saves 12–24 months.                                    |
-| **How do Mods work?**         | WASM → WIT contract → asynchronous Wasmtime call → validation → Server-owned **batched** queue → Server tick. Never a direct call into core.                    |
-| **How do Look packs work?**   | WASM cannot put code on the GPU. The pack ships WGSL as an _asset_ and registers it by handle; the host compiles it into a `MaterialExtension`. Hot-reloadable. |
+| Question                      | Answer                                                                                                                                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Where is the engine?**      | All three crates. `tesserae-core` + `tesserae-mods` + `tesserae` _is_ the engine.                                                                                                                 |
+| **Where is the game?**        | Outside the repo. A Game is a WASM Mod with a root manifest — orange box, top. One loader for Games and Mods both.                                                                                |
+| **Where is Bevy?**            | Dashed grey, bottom. Only `tesserae` touches it: ECS, app, assets, windowing, input, audio, and `bevy_pbr` for all lighting.                                                                      |
+| **Where is our custom code?** | Blue. `tesserae-core` holds every expensive algorithm with no edge to Bevy or wgpu — that is what makes it benchmarkable. `tesserae` is thin glue.                                                |
+| **Where is the renderer?**    | There isn't one. `bevy_pbr` rasterizes; we supply meshes and `MaterialExtension` WGSL. The decision that saves 12–24 months.                                                                      |
+| **How do Mods work?**         | WASM → WIT contract → asynchronous Wasmtime call → validation → Server-owned **batched** queue → Server tick. Never a direct call into core.                                                      |
+| **How do Look packs work?**   | As data. A Game declares its Look (grade, exposure, effect strengths); a Player's pack replaces it on their Client. No shader code ([ADR-0041](adr/0041-look-packs-are-data-not-shader-code.md)). |
 
 ## Mechanics are the engine's, content is the Game's
 
@@ -413,10 +412,14 @@ tesserae/
 │           │   ├── chunk_view.rs   one entity per Chunk the Server sent     ▸ 3
 │           │   ├── edit.rs         place/remove intents, hotbar, crosshair   ▸ 5
 │           │   ├── inventory_window.rs  the Inventory and the Catalogue     ▸ 15
+│           │   ├── look.rs         grades the World camera by the Look      ▸ 9
+│           │   ├── effects.rs      bloom and light shafts, as the preset says ▸ 9
 │           │   └── menu.rs         the in-game Menu
-│           └── render/         chunk material, distance fog, look packs   ▸ 2, 9
+│           └── render/         chunk material, distance fog, the Look     ▸ 2, 9
 │               ├── chunk_material.rs MaterialExtension and its WESL         ▸ 2
-│               └── fog.rs            live FogSettings → one DistanceFog     ▸ 9
+│               ├── fog.rs            live FogSettings → one DistanceFog     ▸ 9
+│               ├── tonemap.rs        CPU tonemapper for pre-compensation    ▸ 9
+│               └── sway.rs           the per-slot Sway table and its rates  ▸ 9
 ├── games/terra/                 MIT WASI guest, only the WIT contract       ▸ 7
 ├── games/{meadow,ember,        small Rust Games on the shared Mods; MIT
 │         tidewater,lumen}/

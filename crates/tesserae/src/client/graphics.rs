@@ -168,7 +168,10 @@ pub(crate) fn drawn(preferences: &Preferences, switch: Option<&Switch>, aa: Anti
     Drawn {
         bloom: effects.bloom && !diag("TESSERAE_DIAG_NO_BLOOM"),
         sway: effects.sway && !diag("TESSERAE_DIAG_NO_SWAY"),
-        ambient_occlusion: (effects.ambient_occlusion && aa.msaa() == Msaa::Off).then_some(quality),
+        ambient_occlusion: (effects.ambient_occlusion
+            && aa.msaa() == Msaa::Off
+            && !diag("TESSERAE_DIAG_NO_AO"))
+        .then_some(quality),
         light_shafts: effects.light_shafts && !diag("TESSERAE_DIAG_NO_SHAFTS"),
     }
 }

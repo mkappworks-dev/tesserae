@@ -48,8 +48,9 @@ anti-aliasing setting, one at a time: `msaa-off`, `msaa-4`, `msaa-2`, `fxaa` and
 `smaa` (the last two with MSAA off), and `ldr`, which renders the World camera
 without HDR and draws its colours uncompensated. Four take one part of the Look
 away, to measure it alone: `neutral-grade` (no colour grade, the effects at the
-Look's strengths), `no-bloom`, `no-sway` and `no-shafts`. The hand camera takes
-the Player camera's sample count. A normal build compiles none of them.
+Look's strengths), `no-bloom`, `no-sway` and `no-shafts`; `no-ao` takes away the
+preset's ambient occlusion. The hand camera takes the Player camera's sample
+count. A normal build compiles none of them.
 
 `--graphics low`, `medium` or `high` chooses the Graphics preset, which effects
 draw, over the profile's, as `--quality` chooses the Distance preset; it is
