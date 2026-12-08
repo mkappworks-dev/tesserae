@@ -97,6 +97,7 @@ macro_rules! food {
                 color: crate::tesserae::mods::types::Srgba { r, g, b, a },
                 texture: Some($food.texture($pixel)),
                 variation: crate::tesserae::mods::content::TileVariation::Fixed,
+                sway: crate::tesserae::mods::content::Sway::None,
             }
         }
 

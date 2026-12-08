@@ -23,6 +23,7 @@ struct WaterView {
     zenith: vec4<f32>,
     flow_fade_m: vec4<f32>,
     wind: vec4<f32>,
+    fog: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(110)

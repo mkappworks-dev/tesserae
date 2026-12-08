@@ -26,7 +26,7 @@ pub(super) enum Tab {
     Bindings,
     Controller,
     Display,
-    Distance,
+    Graphics,
     Audio,
     Accessibility,
 }
@@ -37,7 +37,7 @@ impl Tab {
         Tab::Bindings,
         Tab::Controller,
         Tab::Display,
-        Tab::Distance,
+        Tab::Graphics,
         Tab::Audio,
         Tab::Accessibility,
     ];
@@ -49,7 +49,7 @@ impl Tab {
             Self::Bindings => "Key bindings",
             Self::Controller => "Controller",
             Self::Display => "Display",
-            Self::Distance => "Distance",
+            Self::Graphics => "Graphics",
             Self::Audio => "Audio",
             Self::Accessibility => "Accessibility",
         }
@@ -64,7 +64,9 @@ impl Tab {
             }
             Self::Controller => "Sticks, touch controls and controller buttons.",
             Self::Display => "The window, frame presentation and image quality.",
-            Self::Distance => "How far and how sharply distant terrain is drawn.",
+            Self::Graphics => {
+                "Which effects draw, and how far and how sharply distant terrain is drawn."
+            }
             Self::Audio => "The volume of each kind of sound.",
             Self::Accessibility => "Motion, contrast and text size.",
             Self::Catalogue | Self::Recipes => "",
@@ -76,7 +78,7 @@ impl Tab {
             Self::Bindings => IconKind::Keyboard,
             Self::Controller => IconKind::Controller,
             Self::Display => IconKind::Display,
-            Self::Distance => IconKind::Distance,
+            Self::Graphics => IconKind::Distance,
             Self::Audio => IconKind::Audio,
             Self::Accessibility => IconKind::Accessibility,
         }

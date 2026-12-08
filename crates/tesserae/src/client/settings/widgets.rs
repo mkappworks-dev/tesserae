@@ -206,59 +206,73 @@ pub(super) fn choice(
 
 /// Off | On: Enter flips it, Left is Off and Right is On.
 pub(super) fn toggle(parent: &mut ChildSpawnerCommands, on: bool, set: fn(bool) -> Operation) {
-    parent
-        .spawn(choice_node(Choice {
-            options: vec![set(false), set(true)],
-            at: usize::from(on),
-            toggle: true,
-        }))
-        .insert(Node {
-            width: Val::Px(CHOICE_WIDTH_PX),
-            min_height: Val::Px(CHOICE_HEIGHT_PX),
-            border: UiRect::all(Val::Px(theme::RULE)),
-            border_radius: BorderRadius::all(Val::Px(6.0)),
-            padding: UiRect::all(Val::Px(3.0)),
-            column_gap: Val::Px(3.0),
-            align_items: AlignItems::Stretch,
-            ..default()
-        })
-        .with_children(|c| {
-            let choice = c.target_entity();
-            for (label, half) in [("Off", false), ("On", true)] {
-                let chosen = half == on;
-                c.spawn((
-                    ChoicePart {
-                        choice,
-                        by: if half { 1 } else { -1 },
-                        on: chosen,
-                    },
-                    BackgroundColor(if chosen { theme::SAGE } else { Color::NONE }),
-                    Node {
-                        flex_grow: 1.0,
-                        flex_basis: Val::Px(0.0),
-                        border_radius: BorderRadius::all(Val::Px(4.0)),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    },
-                ))
-                .observe(click_part)
-                .with_child((
-                    Text::new(label),
-                    if chosen {
-                        theme::weighted(14.0, theme::STRONG)
-                    } else {
-                        theme::font(14.0)
-                    },
-                    TextColor(if chosen {
-                        theme::SAGE_INK
-                    } else {
-                        theme::muted()
-                    }),
-                    Pickable::IGNORE,
-                ));
-            }
-        });
+    locked_toggle(parent, on, set, false);
+}
+
+/// A toggle that shows a value it does not let the Player change while `locked`, as a preset's
+/// effects do until Custom.
+pub(super) fn locked_toggle(
+    parent: &mut ChildSpawnerCommands,
+    on: bool,
+    set: fn(bool) -> Operation,
+    locked: bool,
+) {
+    let (fill, ink) = if locked {
+        (theme::FIELD_LOCKED_EDGE, theme::muted())
+    } else {
+        (theme::SAGE, theme::SAGE_INK)
+    };
+    let mut node = parent.spawn(choice_node(Choice {
+        options: vec![set(false), set(true)],
+        at: usize::from(on),
+        toggle: true,
+    }));
+    node.insert(Node {
+        width: Val::Px(CHOICE_WIDTH_PX),
+        min_height: Val::Px(CHOICE_HEIGHT_PX),
+        border: UiRect::all(Val::Px(theme::RULE)),
+        border_radius: BorderRadius::all(Val::Px(6.0)),
+        padding: UiRect::all(Val::Px(3.0)),
+        column_gap: Val::Px(3.0),
+        align_items: AlignItems::Stretch,
+        ..default()
+    });
+    if locked {
+        node.insert(bevy::ui::InteractionDisabled);
+    }
+    node.with_children(|c| {
+        let choice = c.target_entity();
+        for (label, half) in [("Off", false), ("On", true)] {
+            let chosen = half == on;
+            c.spawn((
+                ChoicePart {
+                    choice,
+                    by: if half { 1 } else { -1 },
+                    on: chosen,
+                },
+                BackgroundColor(if chosen { fill } else { Color::NONE }),
+                Node {
+                    flex_grow: 1.0,
+                    flex_basis: Val::Px(0.0),
+                    border_radius: BorderRadius::all(Val::Px(4.0)),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+            ))
+            .observe(click_part)
+            .with_child((
+                Text::new(label),
+                if chosen {
+                    theme::weighted(14.0, theme::STRONG)
+                } else {
+                    theme::font(14.0)
+                },
+                TextColor(if chosen { ink } else { theme::muted() }),
+                Pickable::IGNORE,
+            ));
+        }
+    });
 }
 
 /// The focused selector or toggle is lit, and its arrows brighten.

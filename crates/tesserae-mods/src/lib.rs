@@ -39,7 +39,7 @@ mod underground;
 pub use adapt::Line;
 pub use bindings::exports::tesserae::mods::guest::{Registered, RegisteredId, WorldInfo};
 pub use bindings::tesserae::mods::content::{
-    Declaration, MapPolicy, MovementPolicy, TileVariation, WaterLook,
+    Declaration, GradeSection, LookDef, MapPolicy, MovementPolicy, Sway, TileVariation, WaterLook,
 };
 pub use character::{
     Bone, Character, Cube, MAX_BONES, MAX_CUBES, Motion, Role, SKIN_BYTES, SKIN_EDGE,
@@ -50,6 +50,7 @@ pub use command::{
     validate, voxel_index,
 };
 pub use context::{EditEvent, EditKind, TickContext};
+pub use data::look_from_toml;
 pub use declare::{
     Applied, Behaviour, DEFAULT_REMOVE_TIME, ITEM_SIZE_M, ITEM_TEXTURE_BYTES, ItemDef,
     MATERIAL_TEXTURE_BYTES, MATERIAL_TEXTURE_EDGE, MAX_BEHAVIOURS_PER_MOD, MAX_BIOMES_PER_MOD,

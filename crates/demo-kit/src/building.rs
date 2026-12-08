@@ -289,6 +289,7 @@ macro_rules! building {
                         },
                         texture: Some(b.texture()),
                         variation: crate::tesserae::mods::content::TileVariation::Fixed,
+                        sway: crate::tesserae::mods::content::Sway::None,
                     }
                 })
                 .collect()

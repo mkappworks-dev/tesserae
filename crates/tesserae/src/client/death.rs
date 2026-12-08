@@ -15,7 +15,6 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use tesserae_core::save::DeathCause;
 
 use super::actions::{Actions, Bindings};
-use super::camera::FlyCamera;
 use super::cinematic::Kind;
 use super::menu_ui as ui;
 use super::theme;
@@ -26,7 +25,7 @@ use crate::session::SessionApp;
 const RESPAWN_NOTICE_S: f32 = 5.0;
 /// The prototype's `grayscale(.75)` on the World behind; its `brightness(.5)`
 /// is [`theme::DEATH_DIM`], which reaches the sky as grading does not.
-const DEAD_SATURATION: f32 = 0.25;
+pub(super) const DEAD_SATURATION: f32 = 0.25;
 
 /// The Server's last word on the Player's death; `None` while alive.
 #[derive(Resource, Default)]
@@ -80,25 +79,9 @@ pub(super) fn plugin(app: &mut App) {
                     .before(super::menu::toggle)
                     .before(super::layout_menu::toggle),
                 render,
-                grade_world,
             )
                 .chain(),
         );
-}
-
-/// UI cannot filter the 3D view, so the camera's own colour grading greys the
-/// World while dead; there is no blur.
-fn grade_world(mut commands: Commands, dead: Res<Dead>, cameras: Query<Entity, With<FlyCamera>>) {
-    if !dead.is_changed() {
-        return;
-    }
-    let mut grading = bevy::render::view::ColorGrading::default();
-    if dead.0.is_some() {
-        grading.global.post_saturation = DEAD_SATURATION;
-    }
-    for camera in &cameras {
-        commands.entity(camera).insert(grading.clone());
-    }
 }
 
 fn receive(

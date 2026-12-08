@@ -189,7 +189,8 @@ fn apply_haze(color: vec4<f32>, world_position: vec3<f32>) -> vec4<f32> {
         bitcast<f32>(constants::CHUNK_HAZE_RATE_B),
     );
     let fog = view_bindings::fog.base_color;
-    let haze = bitcast<f32>(constants::CHUNK_HAZE_MOST) * (1.0 - exp(-distance * rate)) * fog.a;
+    let past = max(distance - bitcast<f32>(constants::CHUNK_HAZE_START), 0.0);
+    let haze = bitcast<f32>(constants::CHUNK_HAZE_MOST) * (1.0 - exp(-past * rate)) * fog.a;
     return vec4<f32>(mix(color.rgb, fog.rgb, haze), color.a);
 }
 
@@ -219,7 +220,18 @@ fn apply_fog(color: vec4<f32>, world_position: vec3<f32>) -> vec4<f32> {
         return linear_fog(view_bindings::fog, color, distance, vec3<f32>(0.0));
     }
     let hazed = apply_haze(color, world_position);
-    return exponential_squared_fog(view_bindings::fog, hazed, distance, fog_glow(toward / distance));
+    return exponential_squared_fog(view_bindings::fog, hazed, fog_distance(distance), fog_glow(toward / distance));
+}
+
+// `render::fog::fog_distance_m`: the distance exponential-squared fog is given so that it closes
+// in as the power asks, with the same opacity at the reach.
+fn fog_distance(distance: f32) -> f32 {
+    let reach_m = water_view.fog.x;
+    let power = water_view.fog.y;
+    if power <= 2.0 || reach_m <= 0.0 {
+        return distance;
+    }
+    return reach_m * pow(distance / reach_m, 0.5 * power);
 }
 
 @vertex

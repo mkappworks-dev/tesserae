@@ -1,7 +1,8 @@
-//! The Distance page: the Quality curve's preset and sliders, and a table of the levels it
-//! streams in this World.
+//! The Graphics page: which effects draw, then the Quality curve's preset and sliders, and a
+//! table of the levels it streams in this World.
 
 use super::*;
+use crate::client::graphics::GraphicsPreset;
 use crate::client::quality::{self, DistancePreset, Level};
 use crate::client::theme;
 use crate::server::quality::{DeclaredStreaming, QualityCurve};
@@ -37,6 +38,73 @@ fn preset_hint(preset: DistancePreset, game: DeclaredStreaming) -> String {
     }
 }
 
+fn graphics_hint(preset: GraphicsPreset) -> &'static str {
+    match preset {
+        GraphicsPreset::Low => {
+            "The grade only: costs almost nothing. Choose Custom to pick effects yourself."
+        }
+        GraphicsPreset::Medium => {
+            "Bloom, sway and light ambient occlusion. The default. Choose Custom to pick effects \
+             yourself."
+        }
+        GraphicsPreset::High => {
+            "Every effect, with finer ambient occlusion and light shafts. Choose Custom to pick \
+             effects yourself."
+        }
+        GraphicsPreset::Custom => "Your own choice of effects, kept while you try a preset.",
+    }
+}
+
+/// An effect's toggle: its label, its help, whether it draws, and the operation that sets it.
+type EffectRow = (&'static str, &'static str, bool, fn(bool) -> Operation);
+
+pub(super) fn graphics(list: &mut ChildSpawnerCommands, p: &Preferences) {
+    let g = p.graphics;
+    let locked = g.preset != GraphicsPreset::Custom;
+    let on = g.effects();
+    group(list, "Effects", |card| {
+        setting_row(card, "Graphics", graphics_hint(g.preset), |row| {
+            select(
+                row,
+                g.preset,
+                GraphicsPreset::ALL.map(|preset| (preset, preset.label().to_owned())),
+                Operation::Graphics,
+            )
+        });
+        let rows: [EffectRow; 4] = [
+            (
+                "Bloom",
+                "Bright things glow softly: the sun, glinting water, lava and lamps. Costs GPU time.",
+                on.bloom,
+                Operation::Bloom,
+            ),
+            (
+                "Sway",
+                "Grass, flowers and crops lean with the wind. Off while Reduced motion is on.",
+                on.sway,
+                Operation::Sway,
+            ),
+            (
+                "Ambient occlusion",
+                "Shade where blocks meet. Finer on High. Costs GPU time; not drawn with MSAA.",
+                on.ambient_occlusion,
+                Operation::AmbientOcclusion,
+            ),
+            (
+                "Light shafts",
+                "Shafts of sunlight through leaves and gaps, near you. Costs the most GPU time.",
+                on.light_shafts,
+                Operation::LightShafts,
+            ),
+        ];
+        for (label, hint, value, set) in rows {
+            setting_row(card, label, hint, |row| {
+                locked_toggle(row, value, set, locked)
+            });
+        }
+    });
+}
+
 pub(super) fn distance(
     list: &mut ChildSpawnerCommands,
     p: &Preferences,
@@ -46,7 +114,7 @@ pub(super) fn distance(
     let locked = d.preset != DistancePreset::Custom;
     let shown = d.sliders(game);
     group(list, "Distant terrain", |card| {
-        setting_row(card, "Preset", &preset_hint(d.preset, game), |row| {
+        setting_row(card, "Distance", &preset_hint(d.preset, game), |row| {
             select(
                 row,
                 d.preset,

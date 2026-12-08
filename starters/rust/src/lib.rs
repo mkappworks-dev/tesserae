@@ -5,7 +5,7 @@ use exports::tesserae::mods::guest::{
 };
 use tesserae::mods::content::{
     Appearance, DoorDef, GroundParams, MaterialDef, MovementPolicy, Occlusion, RecipeDef,
-    RecipeStack, RenderClass, TemplateCell, TemplateDef, TemplatePaletteEntry, TemplateVoxel,
+    RecipeStack, RenderClass, Sway, TemplateCell, TemplateDef, TemplatePaletteEntry, TemplateVoxel,
     TileVariation, VoxelUse, VoxelUseKind,
 };
 use tesserae::mods::types::Srgba;
@@ -32,6 +32,7 @@ fn appearance(material: &str, [r, g, b, a]: [u8; 4]) -> Appearance {
         color: Srgba { r, g, b, a },
         texture: None,
         variation: TileVariation::Fixed,
+        sway: Sway::None,
     }
 }
 
@@ -167,6 +168,7 @@ impl Guest for Starter {
             marker_kinds: Vec::new(),
             death_marker_kind: None,
             water_looks: Vec::new(),
+            look: None,
             templates: vec![hut()],
             settlements: Vec::new(),
             voxel_uses: vec![

@@ -100,6 +100,7 @@ fn component() -> Declaration {
         state,
     };
     Declaration {
+        look: None,
         water_looks: vec![content::WaterLook {
             material: "water".into(),
             absorption_per_m: Some((0.4, 0.08, 0.02)),
@@ -172,6 +173,7 @@ fn component() -> Declaration {
                 },
                 texture: None,
                 variation: content::TileVariation::TurnedAndPatched,
+                sway: content::Sway::Rooted,
             },
             content::Appearance {
                 material: "water".into(),
@@ -183,6 +185,7 @@ fn component() -> Declaration {
                 },
                 texture: None,
                 variation: content::TileVariation::Fixed,
+                sway: content::Sway::None,
             },
         ],
         world: Some(content::WorldParams {

@@ -34,8 +34,8 @@ fn zenith_share(direction: vec3<f32>) -> f32 {
     return 1.0 - exp(-max(direction.y, 0.0) * HORIZON_FALLOFF);
 }
 
-// The zenith is the sky colour as authored, which sky.wesl shows untonemapped; here it stands in
-// as radiance, so a reflection of it greys a little through the tonemapper, as the clear colour did.
+// The zenith arrives pre-compensated, so the tonemapper shows it as authored, in a reflection as in
+// the sky.
 fn sky_before_tonemap(direction: vec3<f32>, zenith: vec3<f32>) -> vec3<f32> {
     var low = zenith;
     @if(DISTANCE_FOG) {

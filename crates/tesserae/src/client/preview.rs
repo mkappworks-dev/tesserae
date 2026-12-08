@@ -98,21 +98,36 @@ pub(super) fn plugin(app: &mut App) {
 }
 pub(super) fn camera(
     mut commands: Commands,
-    main: Query<(Entity, &Camera, &Msaa), With<FlyCamera>>,
+    main: Query<(Entity, &Camera, &Msaa, Has<bevy::camera::Hdr>), With<FlyCamera>>,
     existing: Query<Entity, With<HandCamera>>,
 ) {
     if !existing.is_empty() {
         return;
     }
-    let Ok((parent, main, msaa)) = main.single() else {
+    let Ok((parent, main, msaa, hdr)) = main.single() else {
         return;
+    };
+    // Over an LDR World the hand shares its textures and draws on top of it. Over an HDR one it
+    // has its own, by the format, so it clears them to nothing and is blended over the World's
+    // output instead: tonemapping the World a second time would darken it.
+    let (clear_color, output_mode) = if hdr {
+        (
+            ClearColorConfig::Custom(Color::NONE),
+            bevy::camera::CameraOutputMode::Write {
+                blend_state: Some(bevy::render::render_resource::BlendState::ALPHA_BLENDING),
+                clear_color: ClearColorConfig::None,
+            },
+        )
+    } else {
+        (ClearColorConfig::None, default())
     };
     commands.spawn((
         HandCamera,
         Camera3d::default(),
         Camera {
             order: main.order + 1,
-            clear_color: ClearColorConfig::None,
+            clear_color,
+            output_mode,
             ..default()
         },
         *msaa,

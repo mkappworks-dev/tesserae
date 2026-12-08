@@ -37,11 +37,6 @@ const GLOW_SHARE: f32 = 0.08;
 /// Player could choose a farther curve.
 const LOW_REACH_OPACITY: f32 = 0.88;
 
-/// How much the tonemapper darkens the fog colour, which runs after the fog
-/// while the clear colour skips it. Measured offscreen to within 1/255 on a
-/// grey-blue haze; re-measure if the tonemapper or the exposure changes.
-const TONEMAP_DARKENING_SRGB: [u8; 3] = [10, 14, 22];
-
 fn srgb(bytes: [u8; 3]) -> [f32; 3] {
     bytes.map(|b| f32::from(b) / 255.0)
 }
@@ -49,8 +44,8 @@ fn srgb(bytes: [u8; 3]) -> [f32; 3] {
 /// The fog a Look pack sets, as plain data.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct FogSettings {
-    /// sRGB, what the shader fogs toward. Not the colour the fog is seen as:
-    /// see [`TONEMAP_DARKENING_SRGB`].
+    /// sRGB, what the shader fogs toward. The fogged terrain and the sky's horizon both go
+    /// through the tonemapper, so they meet whatever it does to the colour.
     pub color: [f32; 3],
     /// sRGB, the clear colour. A pack that changes `color` must change this
     /// with it, or the terrain ends in a visible edge against the sky.
@@ -64,6 +59,10 @@ pub struct FogSettings {
     /// low sun warms the fog round it. `None` for no glow. The glow already scales with the
     /// light's strength, so it fades at night by itself.
     pub glow: Option<[f32; 3]>,
+    /// How sharply the fade closes in on the reach: 2 is exponential-squared, and a higher power
+    /// keeps the middle distance clearer with the same `reach_opacity` at the reach. Below 2 reads
+    /// as 2.
+    pub power: f32,
 }
 
 impl Default for FogSettings {
@@ -74,6 +73,8 @@ impl Default for FogSettings {
             // At 0.88 and below a farther reach's square edge shows against the sky.
             reach_opacity: 0.95,
             glow: None,
+            // Chosen on captures: at 2, exponential-squared, hills 2 km off were misted at 6 km.
+            power: 8.0,
         }
     }
 }
@@ -143,9 +144,9 @@ fn density(settings: &FogSettings, reach_m: f32) -> f32 {
 /// metres.
 ///
 /// No Voxel size is taken, deliberately: the fog is the same at any Voxel size
-/// (ADR-0003). The falloff is exponential squared, which is under 2% out to
-/// the join of levels 1 and 2 at the default distances, so the full-detail
-/// rings are left to [`HAZE`]. An opacity of 0 gives a density of 0 and no fog.
+/// (ADR-0003). The density is exponential squared's; the chunk shader raises the
+/// distance to [`FogSettings::power`] so the fade closes in near the reach, with
+/// the same opacity there. An opacity of 0 gives a density of 0 and no fog.
 pub fn distance_fog(
     settings: &FogSettings,
     view_distance_m: f32,
@@ -187,43 +188,53 @@ pub fn streamed_fog(
     )
 }
 
-/// Aerial perspective: a haze in metres, beside the reach-sized fade, so a
-/// surface at 100 m reads farther off than one at 2 m whatever the reach. It
-/// fades toward the same fog colour, blue first, which cools what it fades. It
-/// stops at [`Haze::most`], so the far terrain is still seen until the
-/// reach-sized fade takes it.
+/// Aerial perspective: a faint haze in metres, beside the reach-sized fade,
+/// from [`Haze::start_m`] on so the full-detail rings stay clear. It fades
+/// toward the same fog colour, blue first, which cools what it fades. It stops
+/// at [`Haze::most`], so the far terrain is still seen until the reach-sized
+/// fade takes it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Haze {
     /// The share of a surface's colour the haze replaces, however far.
     pub most: f32,
-    /// Per channel (red, green, blue), the distance in metres at which the
-    /// haze is `1 - 1/e` of [`Haze::most`].
+    /// Per channel (red, green, blue), the distance in metres past
+    /// [`Haze::start_m`] at which the haze is `1 - 1/e` of [`Haze::most`].
     pub scale_m: [f32; 3],
+    /// Metres from the Eye within which nothing is hazed; it grows from nothing
+    /// there, so its start draws no ring.
+    pub start_m: f32,
 }
 
 pub const HAZE: Haze = Haze {
-    most: 0.2,
-    scale_m: [460.0, 330.0, 230.0],
+    most: 0.06,
+    scale_m: [1380.0, 990.0, 690.0],
+    start_m: 1536.0,
 };
 
 /// The haze as the chunk shader's `constants::CHUNK_HAZE_*`: a shader def holds
 /// no float, so each is its bit pattern, which the shader bitcasts back.
 pub fn haze_shader_defs() -> Vec<ShaderDefVal> {
+    let haze = built_haze();
     let bits = |name: &'static str, value: f32| ShaderDefVal::UInt(name.into(), value.to_bits());
-    let [r, g, b] = HAZE.scale_m.map(|scale_m| 1.0 / scale_m);
+    let [r, g, b] = haze.scale_m.map(|scale_m| 1.0 / scale_m);
     vec![
-        bits("CHUNK_HAZE_MOST", HAZE.most),
+        bits("CHUNK_HAZE_MOST", haze.most),
+        bits("CHUNK_HAZE_START", haze.start_m),
         bits("CHUNK_HAZE_RATE_R", r),
         bits("CHUNK_HAZE_RATE_G", g),
         bits("CHUNK_HAZE_RATE_B", b),
     ]
 }
 
-/// What the shader fogs toward so that a surface fully fogged comes out as
-/// `seen` (sRGB): the tonemapper darkens the fog colour, see [`TONEMAP_DARKENING_SRGB`].
-pub fn fog_toward(seen: [f32; 3]) -> [f32; 3] {
-    let lift = |i: usize| f32::from(TONEMAP_DARKENING_SRGB[i]) / 255.0;
-    [0, 1, 2].map(|i| (seen[i] + lift(i)).min(1.0))
+/// The distance the chunk shader gives Bevy's exponential-squared fog for a surface `distance_m`
+/// off, so that its opacity is `1 - (1 - reach_opacity)^((d / reach)^power)`: the same at the
+/// reach for any power. The shader's `fog_distance` is the one drawn; this is its check.
+#[cfg(test)]
+fn fog_distance_m(distance_m: f32, reach_m: f32, power: f32) -> f32 {
+    if power <= 2.0 || reach_m <= 0.0 {
+        return distance_m;
+    }
+    reach_m * (distance_m / reach_m).powf(0.5 * power)
 }
 
 /// The fog every terrain camera gets, or `None` for none at all. A zero
@@ -252,13 +263,21 @@ pub fn enabled() -> bool {
 /// `TESSERAE_FOG_OPACITY=<float>` overrides `reach_opacity`, so the fog and sky
 /// pair can be re-measured at a nearly opaque fog — which a change to the
 /// tonemapper, the exposure or the colours calls for — without editing this
-/// file for the measurement. [`FogSettings::default`] stays untouched data.
+/// file for the measurement. `TESSERAE_FOG_POWER=<float>` overrides `power`, to
+/// try a curve on captures. [`FogSettings::default`] stays untouched data.
 #[cfg(feature = "dev")]
 fn built_settings() -> FogSettings {
-    with_opacity_override(
+    let mut settings = with_opacity_override(
         FogSettings::default(),
         std::env::var("TESSERAE_FOG_OPACITY").ok().as_deref(),
-    )
+    );
+    if let Some(power) = std::env::var("TESSERAE_FOG_POWER")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+    {
+        settings.power = power;
+    }
+    settings
 }
 
 /// An absent or unparsable value leaves the settings as they are; a value out of
@@ -276,6 +295,45 @@ fn built_settings() -> FogSettings {
     FogSettings::default()
 }
 
+/// `TESSERAE_HAZE_MOST=<float>` replaces [`Haze::most`], 0 taking the haze away,
+/// `TESSERAE_HAZE_SCALE=<float>` multiplies its distances and `TESSERAE_HAZE_START=<m>`
+/// replaces [`Haze::start_m`], so captures can tell the haze apart
+/// from the fade and the light, and try a lighter one, without a rebuild.
+#[cfg(feature = "dev")]
+fn built_haze() -> Haze {
+    with_haze_override(
+        HAZE,
+        std::env::var("TESSERAE_HAZE_MOST").ok().as_deref(),
+        std::env::var("TESSERAE_HAZE_SCALE").ok().as_deref(),
+        std::env::var("TESSERAE_HAZE_START").ok().as_deref(),
+    )
+}
+
+#[cfg(feature = "dev")]
+fn with_haze_override(
+    mut haze: Haze,
+    most: Option<&str>,
+    scale: Option<&str>,
+    start: Option<&str>,
+) -> Haze {
+    let parse = |v: Option<&str>| v.and_then(|v| v.trim().parse::<f32>().ok());
+    if let Some(most) = parse(most) {
+        haze.most = most.clamp(0.0, 1.0);
+    }
+    if let Some(scale) = parse(scale).filter(|&s| s > 0.0) {
+        haze.scale_m = haze.scale_m.map(|m| m * scale);
+    }
+    if let Some(start) = parse(start) {
+        haze.start_m = start.max(0.0);
+    }
+    haze
+}
+
+#[cfg(not(feature = "dev"))]
+fn built_haze() -> Haze {
+    HAZE
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -284,7 +342,7 @@ mod tests {
     /// `chunk_material.wesl` applies it before Bevy's fade.
     impl Haze {
         fn opacity_at(&self, distance_m: f32) -> [f32; 3] {
-            let d = distance_m.max(0.0);
+            let d = (distance_m - self.start_m).max(0.0);
             self.scale_m
                 .map(|scale_m| self.most * (1.0 - (-d / scale_m).exp()))
         }
@@ -478,6 +536,7 @@ mod tests {
         sky: [0.4, 0.5, 0.6],
         reach_opacity: 0.5,
         glow: None,
+        power: 2.0,
     };
 
     #[test]
@@ -578,28 +637,52 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "dev")]
     #[test]
-    fn the_haze_is_nothing_at_the_eye_and_fades_blue_first() {
-        assert_eq!(HAZE.opacity_at(0.0), [0.0; 3]);
-        for step in 1..=60 {
-            let [r, g, b] = HAZE.opacity_at(step as f32 * 10.0);
-            assert!(b > g && g > r && r > 0.0, "{} m: {r} {g} {b}", step * 10);
+    fn the_haze_override_replaces_its_most_and_stretches_its_distances() {
+        assert_eq!(with_haze_override(HAZE, None, None, None), HAZE);
+        assert_eq!(with_haze_override(HAZE, Some("0"), None, None).most, 0.0);
+        assert_eq!(with_haze_override(HAZE, Some("x"), Some("-1"), None), HAZE);
+        assert_eq!(
+            with_haze_override(HAZE, None, None, Some("768")).start_m,
+            768.0
+        );
+        let far = with_haze_override(HAZE, Some("0.1"), Some("2"), None);
+        assert_eq!(far.most, 0.1);
+        assert_eq!(far.scale_m, HAZE.scale_m.map(|m| m * 2.0));
+    }
+
+    #[test]
+    fn a_higher_power_clears_the_middle_distance_and_keeps_the_reach() {
+        let fog = distance_fog(&FogSettings::default(), DEFAULT_VIEW_M, DEFAULT_LOD_M);
+        let at = |d: f32, power: f32| opacity_at(&fog, fog_distance_m(d, DEFAULT_LOD_M, power));
+        assert_eq!(fog_distance_m(1234.5, DEFAULT_LOD_M, 2.0), 1234.5);
+        assert_eq!(fog_distance_m(1234.5, DEFAULT_LOD_M, 1.0), 1234.5);
+        for power in [3.0, 4.0] {
+            assert!((at(DEFAULT_LOD_M, power) - at(DEFAULT_LOD_M, 2.0)).abs() < 1e-5);
+            for d in [500.0, 1000.0, 2000.0, 3000.0] {
+                assert!(at(d, power) < at(d, 2.0), "{power} at {d} m");
+            }
         }
     }
 
     #[test]
-    fn the_haze_shows_by_a_hundred_metres_and_never_hides_the_terrain() {
-        // Edit these with the reason if the haze changes: a surface at 110 m must
-        // read farther than one at 2 m, and the far terrain must still be seen.
-        let [_, _, near] = HAZE.opacity_at(2.0);
-        assert!(near < 0.01, "2 m: {near}");
-        let [_, _, clearing] = HAZE.opacity_at(30.0);
-        assert!(
-            clearing < 0.04,
-            "a tree across a clearing is not in fog: {clearing}"
-        );
-        let [r, _, b] = HAZE.opacity_at(110.0);
-        assert!(b > 0.07 && r > 0.04, "110 m: {r} {b}");
+    fn the_haze_is_nothing_at_the_eye_and_fades_blue_first() {
+        assert_eq!(HAZE.opacity_at(0.0), [0.0; 3]);
+        for step in 1..=60 {
+            let d = HAZE.start_m + step as f32 * 10.0;
+            let [r, g, b] = HAZE.opacity_at(d);
+            assert!(b > g && g > r && r > 0.0, "{d} m: {r} {g} {b}");
+        }
+    }
+
+    #[test]
+    fn the_haze_leaves_the_near_rings_clear_and_never_hides_the_terrain() {
+        // Values chosen on captures: a stronger or nearer haze washed out hills a few
+        // hundred metres off.
+        assert_eq!(HAZE.opacity_at(HAZE.start_m), [0.0; 3]);
+        let [r, _, b] = HAZE.opacity_at(3000.0);
+        assert!(b > 0.04 && r > 0.02, "3 km: {r} {b}");
         for channel in HAZE.opacity_at(100_000.0) {
             assert!(channel <= HAZE.most && channel > 0.95 * HAZE.most);
         }
@@ -609,21 +692,14 @@ mod tests {
     #[test]
     fn the_haze_is_in_metres_whatever_the_reach_or_the_voxel_size() {
         // Pinning the signature is the test: neither a reach nor a Voxel size can
-        // reach it, so 110 m is as hazy at 0.25 m Voxels and at Low as at Ultra.
+        // reach it, so 2 km is as hazy at 0.25 m Voxels and at Low as at Ultra.
         let _: fn(&Haze, f32) -> [f32; 3] = Haze::opacity_at;
-        let haze = HAZE.opacity_at(110.0);
+        let haze = HAZE.opacity_at(2000.0);
         for (view_m, reach_m) in [(48.0, 1024.0), (192.0, 6144.0), (384.0, 30_000.0)] {
             let fog = distance_fog(&FogSettings::default(), view_m, reach_m);
-            let seen = seen_opacity_at(&fog, 110.0);
+            let seen = seen_opacity_at(&fog, 2000.0);
             assert!((0..3).all(|c| seen[c] >= haze[c]), "{reach_m}: {seen:?}");
         }
-        let reach_m = crate::server::quality::QualityCurve::MEDIUM.reach_m;
-        let fog = distance_fog(&FogSettings::default(), DEFAULT_VIEW_M, reach_m);
-        let seen = seen_opacity_at(&fog, 110.0);
-        assert!(
-            seen[2] - haze[2] < 0.01,
-            "at Medium 110 m is the haze's alone"
-        );
     }
 
     #[test]

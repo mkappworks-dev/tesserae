@@ -224,12 +224,12 @@ rings.
   0.88, its look before the Quality curve. The falloff is exponential squared
   because it starts slowly: under 2% to the join of levels 1 and 2 (384 m) under
   Medium, where plain exponential already hazes the ground the Player stands on.
-  The fog colour and the flat sky colour are a pair and not one value: the
-  tonemapper runs in the shader after the fog and skips the clear colour, so the
-  fog colour is the one that comes out as the sky. `apply_fog` is already the
-  end of the chunk shader, so there is no shader change. `FogSettings` is live:
-  changing the resource re-derives the clear colour and every camera's fog, so a
-  Look pack sets it whenever it likes.
+  The fog colour is the horizon's colour: both go through the tonemapper, and
+  the colours that skip it are pre-compensated
+  ([ADR-0042](docs/adr/0042-display-referred-colours-are-pre-compensated.md)).
+  `apply_fog` is already the end of the chunk shader, so there is no shader
+  change. `FogSettings` is live: changing the resource re-derives the clear
+  colour and every camera's fog.
 
 - **Fill.** Coarse jobs share level 0's three-worker pool, so their caps (16
   generate and 32 mesh jobs in flight) bound how much level-0 work waits behind
@@ -274,24 +274,25 @@ instance has its own linear memory and crossing the boundary copies.
   1.2–2× native, which does not matter for that work.
 - Binary cost: wasmtime adds ~10–20MB; a mod is 50KB–2MB after `wasm-opt`.
 
-## Look packs (our shaderpack equivalent)
+## Look packs
 
-In Minecraft a shaderpack is a zip of GLSL stages that Iris loads into fixed
-pipeline slots. Here the boundary is **WASM declares, WGSL renders, the host
-compiles** — WASM cannot put code on the GPU, so a pack ships WGSL as an asset
-and the WASM module registers it by handle. A look pack provides:
+A Game declares its **Look** as data: exposure, Bevy's full colour grade, and
+the strengths of bloom, Sway and light shafts. The engine draws every effect; a
+Look only tunes it. The **Graphics preset** (Low, Medium, High, Custom) is the
+Player's and chooses which effects draw at all, so a lighter look for a weaker
+machine is Low, never a second Look.
 
-- `MaterialExtension` WGSL for chunk / water / foliage
-- post-process settings: bloom threshold, tonemapping curve, fog parameters
-  (`FogSettings`), SSAO strength
-- optionally, extra post-process passes
+A **Look pack** replaces the Game's Look, and later its textures and
+per-Material appearance, on one Player's Client. It is data, never a Mod: never
+in a World's Mod set, never changing what the World is, with no shader code and
+so no trust prompt. Player shader code waits until after 1.0, if it comes at all
+([ADR-0041](docs/adr/0041-look-packs-are-data-not-shader-code.md)).
 
-Bevy's asset system hot-reloads shaders, so pack authors edit WGSL and see it
-live — something Iris does not offer.
-
-Caveat to document: arbitrary WGSL cannot escape the GPU sandbox but **can**
-hang the GPU into a device-lost reset. Look packs need a trust prompt like any
-other mod.
+The World camera renders HDR at every preset. Colours authored as seen on
+screen, the sky's zenith, the stars and the underwater colours, are
+pre-compensated through a CPU copy of the tonemapper, so HDR alone changed
+nothing on screen
+([ADR-0042](docs/adr/0042-display-referred-colours-are-pre-compensated.md)).
 
 ## Licence consequences, accepted
 
@@ -544,7 +545,7 @@ multiplayer is a later transport swap, not a rewrite.
    in ticket 13 of `.scratch/2026-10-26-phase-8.2-no-built-in-content/`. See
    [ADR-0016](docs/adr/0016-only-air-is-built-in.md).
 
-9. Look-pack API, water shading, visual polish. Polish includes the sky and its
+9. Look packs, water shading, visual polish. Polish includes the sky and its
    sun, a day/night cycle, and cave lighting that reads as dark and lit by
    torches instead of flat ambient. Sky and time of day are World or Game
    settings, not a function of the seed. Biomes are generator behaviour and
@@ -561,7 +562,14 @@ multiplayer is a later transport swap, not a rewrite.
    repeating texture. Measured against `main` on `flight` at 1080p, the sky and
    the clouds together cost under 0.1 ms of GPU frame time, inside the 0.3 ms
    budget; the terrain fogs itself, since bevy_pbr's fog glow samples the shadow
-   map a second time on every pixel.
+   map a second time on every pixel. The Look overhaul
+   (`.scratch/2026-11-24-look-overhaul/`) is done: the World camera renders HDR
+   with pre-compensated sky colours, a Game declares its Look as data, and a
+   Graphics preset beside Distance draws bloom, Sway, SSAO and light shafts.
+   Against `main` on `flight` and without SSAO, which `main` left off by
+   default, Low costs 0.28 ms, Medium 0.67 ms and High 2.25 ms of GPU frame
+   time, the last accepted over its 2 ms. Loading Look packs is still to come
+   ([ADR-0041](docs/adr/0041-look-packs-are-data-not-shader-code.md)).
 
 ### Steps 10 to 29: engine systems and game content
 

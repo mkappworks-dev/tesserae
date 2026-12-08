@@ -2,6 +2,7 @@
 //! capturing a new binding.
 
 use super::*;
+use crate::client::graphics::Effect;
 use crate::client::menu_ui::Tab;
 
 /// An operation chosen by a button, a selector step or a prompt.
@@ -263,7 +264,11 @@ pub(super) fn run(
                 Operation::Cap(cap) => p.fps_cap = cap,
                 Operation::AntiAliasing(aa) => p.anti_aliasing = aa,
                 Operation::Scale(scale) => p.render_scale = scale,
-                Operation::AmbientOcclusion(on) => p.ambient_occlusion = on,
+                Operation::Graphics(preset) => p.graphics.preset = preset,
+                Operation::Bloom(on) => p.graphics.set(Effect::Bloom, on),
+                Operation::Sway(on) => p.graphics.set(Effect::Sway, on),
+                Operation::AmbientOcclusion(on) => p.graphics.set(Effect::AmbientOcclusion, on),
+                Operation::LightShafts(on) => p.graphics.set(Effect::LightShafts, on),
                 Operation::WaterRefraction(on) => p.water_refraction = on,
                 Operation::TextScale(scale) => p.text_scale = scale,
                 Operation::ReducedMotion(on) => p.reduced_motion = on,

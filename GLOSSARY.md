@@ -21,7 +21,9 @@ freezes the set chosen at Create, dependencies included.
 **Data-only Mod** — a Mod whose Declaration is supplied as data, with no guest
 code. It may be the World's Game or add content alongside other Mods.
 
-**Look pack** — a Mod that changes how the World looks, never what it is.
+**Look pack** — what a Player installs on their own Client to replace a Game's
+Look, and later its textures. Never part of a World's Mods, never changes what
+the World is, and carries no shader code.
 
 **Manifest** — a Mod's identity, version, contract line, dependencies and
 requested limits; marks whether it is a Game.
@@ -215,6 +217,20 @@ farther off than 2 m at any reach; and a fade sized from the full-detail radius
 and the reach, complete at the reach. Neither takes a Voxel size, so it is the
 same fog at any Voxel size. The fog colour is the sky's at the horizon; the
 sky's own colour is its zenith.
+
+**Look** — the values that grade the finished picture and set how strongly each
+effect draws: exposure, colour grade, bloom, light shafts. Each Game declares
+its own, the engine's neutral one standing in where it declares none, and a Look
+pack replaces it on one Client. The same at every Graphics preset. _Avoid_:
+style, shaderpack
+
+**Graphics preset** — a Player's choice of which effects are drawn and at what
+quality: Low, Medium, High or Custom. It sets their cost, never the Look, and
+belongs to the Player, not the World. _Avoid_: Quality tier (the Quality curve
+is distance)
+
+**Sway** — how a Material's drawn shape moves in the air: none, or rooted, where
+its top moves and its base stays. Drawn only; it moves nothing in the World.
 
 **Downsample** — producing a coarse Chunk's Voxels from the eight finer Chunks
 it covers: the dominant Material by volume, solid if half the volume is. At

@@ -16,7 +16,8 @@ from datetime import datetime, timezone
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ['active', 'stationary', 'flight', 'transparency',
             'sprint-flight', 'sprint-walk', 'dive', 'teleport', 'cave', 'hidden-hill', 'restart', 'revisit',
-            'lake', 'river', 'coast', 'underwater', 'slope', 'estuary', 'delta']
+            'lake', 'river', 'coast', 'underwater', 'slope', 'estuary', 'delta',
+            'horizon-temperate', 'horizon-dry', 'horizon-savanna', 'sway-meadow', 'sway-crops', 'shafts']
 # Saved to a fresh World folder inside each run's own folder.
 PERSISTENT = ['restart', 'revisit']
 # Per fixture, what moves the Eye; teleport's jump is the Server's, at 22 s.
@@ -33,7 +34,7 @@ MOTION = {
     'hidden-hill': dict(TESSERAE_SCREENSHOT_YAW_DEG='-81.1', TESSERAE_SCREENSHOT_PITCH_DEG='-13.1'),
     'cave': dict(TESSERAE_SCREENSHOT_TURN_DEG='360', TESSERAE_SCREENSHOT_PITCH_DEG='0',
                  TESSERAE_SCREENSHOT_FLY_AFTER_S='22', TESSERAE_SCREENSHOT_FLY_S='10'),
-    # The Server places the water fixtures' Eyes (`WATER_EYES_M`); these aim them.
+    # The Server places the water and look fixtures' Eyes (`FIXED_EYES_M`); these aim them.
     'lake': dict(TESSERAE_SCREENSHOT_YAW_DEG='-90', TESSERAE_SCREENSHOT_PITCH_DEG='-8'),
     'river': dict(TESSERAE_SCREENSHOT_YAW_DEG='135', TESSERAE_SCREENSHOT_PITCH_DEG='-25'),
     'coast': dict(TESSERAE_SCREENSHOT_YAW_DEG='180', TESSERAE_SCREENSHOT_PITCH_DEG='-6'),
@@ -41,6 +42,13 @@ MOTION = {
     'slope': dict(TESSERAE_SCREENSHOT_YAW_DEG='-46.2', TESSERAE_SCREENSHOT_PITCH_DEG='-40'),
     'estuary': dict(TESSERAE_SCREENSHOT_YAW_DEG='0', TESSERAE_SCREENSHOT_PITCH_DEG='-75'),
     'delta': dict(TESSERAE_SCREENSHOT_YAW_DEG='0', TESSERAE_SCREENSHOT_PITCH_DEG='-75'),
+    'horizon-temperate': dict(TESSERAE_SCREENSHOT_YAW_DEG='247.5', TESSERAE_SCREENSHOT_PITCH_DEG='0'),
+    'horizon-dry': dict(TESSERAE_SCREENSHOT_YAW_DEG='22.5', TESSERAE_SCREENSHOT_PITCH_DEG='2'),
+    'horizon-savanna': dict(TESSERAE_SCREENSHOT_YAW_DEG='225', TESSERAE_SCREENSHOT_PITCH_DEG='1'),
+    'sway-meadow': dict(TESSERAE_SCREENSHOT_YAW_DEG='0', TESSERAE_SCREENSHOT_PITCH_DEG='-12'),
+    'sway-crops': dict(TESSERAE_SCREENSHOT_YAW_DEG='0', TESSERAE_SCREENSHOT_PITCH_DEG='-20'),
+    # South, toward the noon sun, up through the canopy's gaps.
+    'shafts': dict(TESSERAE_SCREENSHOT_YAW_DEG='180', TESSERAE_SCREENSHOT_PITCH_DEG='40'),
 }
 
 
@@ -355,7 +363,7 @@ def competitors():
 
 
 SWITCHES = ['no-coverage-discard', 'level0-only', 'msaa-off', 'msaa-4', 'msaa-2', 'fxaa', 'smaa', 'no-shadows',
-            'water-refraction']
+            'water-refraction', 'ldr', 'neutral-grade', 'no-bloom', 'no-sway', 'no-shafts', 'no-ao']
 
 
 def main():
@@ -383,6 +391,10 @@ def main():
     parser.add_argument('--render-scale', type=int, choices=[100, 85, 75, 67])
     parser.add_argument('--sharpen', choices=['on', 'off'])
     parser.add_argument('--quality', help='a Distance preset or `unit_m,reach_m`, over the profile\'s (TESSERAE_QUALITY)')
+    parser.add_argument('--graphics', choices=['low', 'medium', 'high'],
+                        help='a Graphics preset over the profile\'s (TESSERAE_GRAPHICS)')
+    # The sun moves, and the sky and fog with it; a look comparison holds the clock.
+    parser.add_argument('--time-of-day', help='held clock, "12:00" or "0 00:00" (TESSERAE_TIME_OF_DAY)')
     parser.add_argument('--analyze-only', action='store_true')
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
@@ -436,6 +448,8 @@ def main():
             'requested_borderless': args.borderless,
             'requested_monitor_hz': args.monitor_hz,
             'requested_render_scale': args.render_scale, 'requested_sharpen': args.sharpen,
+            'time_of_day': args.time_of_day,
+            'graphics': args.graphics,
         }
         (args.output / 'provenance.json').write_text(json.dumps(metadata, indent=2) + '\n')
         for repeat in range(1 if args.monitor_probe else args.repeats):
@@ -472,6 +486,10 @@ def main():
                         env['TESSERAE_SCREENSHOT_SHARPEN'] = '1' if args.sharpen == 'on' else '0'
                     if args.quality:
                         env['TESSERAE_QUALITY'] = args.quality
+                    if args.graphics:
+                        env['TESSERAE_GRAPHICS'] = args.graphics
+                    if args.time_of_day:
+                        env['TESSERAE_TIME_OF_DAY'] = args.time_of_day
                     if case in PERSISTENT:
                         env['TESSERAE_WORLD_DIR'] = str(run.resolve() / 'world')
                     if not args.presented:

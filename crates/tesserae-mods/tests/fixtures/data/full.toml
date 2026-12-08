@@ -69,6 +69,7 @@ boxes = [{ min = [0, 4, 7], max = [6, 14, 9] }]
 material = "rock"
 color = [80, 90, 100, 255]
 variation = "turned-and-patched"
+sway = "rooted"
 
 [[appearance]]
 material = "water"

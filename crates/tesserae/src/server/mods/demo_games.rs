@@ -30,6 +30,7 @@ macro_rules! each_case {
 mod building;
 mod fields;
 mod food;
+mod look;
 mod plants;
 mod rooms;
 pub(in crate::server) mod structures;

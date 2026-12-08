@@ -92,6 +92,9 @@ pub struct WaterView {
     pub flow_fade_m: Vec4,
     /// x and y: where the Wind blows toward; z: its strength, 0 to 1.
     pub wind: Vec4,
+    /// x: the fog's reach in metres; y: its [`FogSettings::power`](super::fog::FogSettings).
+    /// Every layer fogs, so every layer's material carries it.
+    pub fog: Vec4,
 }
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
@@ -130,6 +133,11 @@ pub struct ChunkMaterialExtension {
     #[texture(111)]
     #[sampler(112)]
     pub water_foam: Option<Handle<Image>>,
+    /// `sway::table`: which slots' crosses lean in the Wind.
+    #[uniform(113)]
+    pub sway: [UVec4; super::sway::SWAY_VECS],
+    #[uniform(114)]
+    pub sway_view: super::sway::SwayView,
     /// Whether the pipeline holds the coverage test's `discard`. A Chunk no
     /// finer level draws any of takes a material without it: on Apple's
     /// tile-based GPUs a pipeline that may discard defeats hidden-surface
@@ -180,6 +188,8 @@ impl Default for ChunkMaterialExtension {
             water_normals: None,
             water_view: WaterView::default(),
             water_foam: None,
+            sway: [UVec4::ZERO; super::sway::SWAY_VECS],
+            sway_view: default(),
             coverage_test: true,
         }
     }
@@ -235,6 +245,7 @@ impl MaterialExtension for ChunkMaterialExtension {
         defs.extend(super::texture_atlas::face_word_shader_defs());
         defs.extend(quad_layout_defs());
         defs.extend(super::fog::haze_shader_defs());
+        defs.extend(super::sway::shader_defs());
         defs.extend(sky_view_shader_defs());
         defs.extend(cave_floor_shader_defs());
         #[cfg(feature = "profiling")]

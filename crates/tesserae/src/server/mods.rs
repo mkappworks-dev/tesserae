@@ -132,6 +132,8 @@ pub struct LoadedMods {
     pub map: Option<tesserae_mods::MapPolicy>,
     /// The Game's day; `None` holds the World at noon.
     pub sky: Option<tesserae_core::sky::SkyParams>,
+    /// The Game's Look; `None` declared none, which draws the neutral one.
+    pub look: Option<tesserae_core::look::Look>,
     pub character: Option<tesserae_mods::Character>,
     pub tools: Vec<tesserae_mods::ToolDef>,
     pub items: Vec<tesserae_mods::ItemDef>,
@@ -141,6 +143,8 @@ pub struct LoadedMods {
     pub sounds: tesserae_mods::Sounds,
     pub recipes: Vec<tesserae_core::craft::Recipe>,
     pub water_looks: Vec<(MaterialId, WaterLook)>,
+    /// The Materials whose crosses lean in the Wind.
+    pub sway: Vec<MaterialId>,
 }
 
 impl Default for LoadedMods {
@@ -162,6 +166,7 @@ impl Default for LoadedMods {
             movement: None,
             map: None,
             sky: None,
+            look: None,
             character: None,
             tools: Vec::new(),
             items: Vec::new(),
@@ -171,6 +176,7 @@ impl Default for LoadedMods {
             sounds: tesserae_mods::Sounds::default(),
             recipes: Vec::new(),
             water_looks: Vec::new(),
+            sway: Vec::new(),
         }
     }
 }
@@ -707,6 +713,9 @@ pub(crate) async fn declare_all(
                 loaded
                     .appearance
                     .push((index as MaterialId, [c.r, c.g, c.b, c.a]));
+                if row.sway == tesserae_mods::Sway::Rooted {
+                    loaded.sway.push(index as MaterialId);
+                }
             }
         }
         if root {
@@ -716,6 +725,7 @@ pub(crate) async fn declare_all(
             loaded.movement = applied.movement;
             loaded.map = applied.map;
             loaded.sky = applied.sky;
+            loaded.look = applied.look;
             loaded.tools = applied.tools;
             loaded.survival = applied.survival;
         }
@@ -941,6 +951,8 @@ pub(super) fn plugin(app: &mut App) {
         .add_session_message::<CharacterModel>()
         .add_session_message::<MaterialPalette>()
         .add_session_message::<MaterialWaterLooks>()
+        .add_session_message::<crate::content::WorldLook>()
+        .add_session_message::<crate::content::MaterialSway>()
         .add_session_message::<crate::content::WorldWind>()
         .add_session_message::<ContentCatalogue>()
         .add_session_message::<crate::content::WorldFacts>()
@@ -1122,6 +1134,10 @@ fn install(world: &mut World) {
     });
     world.write_message(MaterialPalette(loaded.appearance));
     world.write_message(MaterialWaterLooks(loaded.water_looks));
+    world.write_message(crate::content::MaterialSway(loaded.sway));
+    world.write_message(crate::content::WorldLook(
+        loaded.look.unwrap_or(tesserae_core::look::Look::NEUTRAL),
+    ));
     world.write_message(crate::content::WorldWind(tesserae_core::wind::wind(
         settings.seed,
     )));

@@ -4,6 +4,8 @@ import bevy_pbr::render::{
     mesh_functions,
     view_transformations::position_world_to_clip,
 };
+@if(!PREPASS_PIPELINE)
+import bevy_pbr::render::mesh_view_bindings::globals;
 
 // Every Chunk layer's words, as client::chunk_mesh documents them: a header,
 // a table of (Material, light) words, then a record per quad, laid out as
@@ -11,6 +13,21 @@ import bevy_pbr::render::{
 // and the entity's transform scales Voxels to metres.
 @group(constants::MATERIAL_BIND_GROUP) @binding(106)
 var<storage, read> quads: array<u32>;
+
+// `render::sway`: one bit a Material slot, and the Wind and the lean.
+@group(constants::MATERIAL_BIND_GROUP) @binding(113)
+var<uniform> sway_slots: array<vec4<u32>, constants::CHUNK_SWAY_VECS>;
+
+struct SwayView {
+    wind: vec4<f32>,
+}
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(114)
+var<uniform> sway_view: SwayView;
+
+// The frame's time, which the depth and shadow passes bind where the main pass does not.
+@if(PREPASS_PIPELINE)
+@group(0) @binding(1) var<uniform> prepass_globals: bevy_render::globals::Globals;
 
 // The mesh is its bucket's placeholder with four vertices a quad and nothing in
 // them, drawn through its indices, two triangles a quad.
@@ -63,6 +80,8 @@ struct Expanded {
     light: u32,
     level: u32,
     cross: bool,
+    // A cross's corner at the top of its cell.
+    top: bool,
 }
 
 fn span(hi: u32, k: u32) -> u32 {
@@ -87,6 +106,7 @@ fn expand(at: u32, vertex: u32) -> Expanded {
     out.position = vec3<f32>(0.0);
     out.normal = vec3<f32>(0.0);
     out.cross = false;
+    out.top = false;
     let kind = lo & KIND_MASK;
     if kind < constants::CHUNK_FACES {
         let positive = (kind & 1u) == 1u;
@@ -130,6 +150,7 @@ fn expand(at: u32, vertex: u32) -> Expanded {
             out.position = vec3<f32>(cell + vec3<u32>(u32(x), u32(high_v), u32(high_u)));
             out.normal.z = side;
             out.cross = true;
+            out.top = high_v;
         } else {
             let d = (lo >> constants::CHUNK_AXIS_SHIFT) & AXIS_MASK;
             let u = (d + 1u) % 3u;
@@ -147,6 +168,41 @@ fn expand(at: u32, vertex: u32) -> Expanded {
     out.light = paint >> constants::CHUNK_LIGHT_SHIFT;
     out.level = quads[at + constants::CHUNK_HEADER_LEVEL];
     return out;
+}
+
+fn time_s() -> f32 {
+@if(PREPASS_PIPELINE) {
+    return prepass_globals.time;
+} @else {
+    return globals.time;
+}
+}
+
+fn sways(material: u32) -> bool {
+    let word = sway_slots[material / 128u][(material / 32u) % 4u];
+    return ((word >> (material % 32u)) & 1u) == 1u;
+}
+
+// How far a swaying top moves, in metres in the World: along the Wind, its strength, and the sky
+// light the plant stands in, so one under a roof is still. Each rate is whole cycles an hour, so
+// the sway runs on unbroken where `globals.time` wraps; the phase comes from the cell's position
+// in metres, so neighbours do not move as one.
+fn sway_offset(cell_m: vec3<f32>, light: u32) -> vec2<f32> {
+    let level = f32((light >> 4u) & constants::CHUNK_MAX_LIGHT) / f32(constants::CHUNK_MAX_LIGHT);
+    let lean = sway_view.wind.w * sway_view.wind.z * smoothstep(0.4, 1.0, level);
+    if lean <= 0.0 {
+        return vec2<f32>(0.0);
+    }
+    let t = time_s();
+    let phase = dot(cell_m.xz, vec2<f32>(0.731, 1.137));
+    let r0 = bitcast<f32>(constants::CHUNK_SWAY_RATE_0);
+    let r1 = bitcast<f32>(constants::CHUNK_SWAY_RATE_1);
+    let r2 = bitcast<f32>(constants::CHUNK_SWAY_RATE_2);
+    let gust = 0.75 + 0.25 * sin(r2 * t + 0.3 * phase);
+    let along = (0.6 + 0.3 * sin(r0 * t + phase) + 0.1 * sin(r1 * t + 1.7 * phase)) * gust;
+    let across = 0.15 * sin(r1 * t + 2.3 * phase);
+    let toward = normalize(sway_view.wind.xy + vec2<f32>(1e-6, 0.0));
+    return (toward * along + vec2<f32>(-toward.y, toward.x) * across) * lean;
 }
 
 // The LOD level of the layer this vertex belongs to.
@@ -214,6 +270,15 @@ fn transform_vertex(in: ChunkVertex) -> ChunkVertexOutput {
         world_from_local,
         vec4<f32>(quad.position, 1.0),
     );
+    if quad.top && sways(quad.material) {
+        let cell_m = mesh_functions::mesh_position_local_to_world(
+            world_from_local,
+            vec4<f32>(vec3<f32>(quad.voxel) + 0.5, 1.0),
+        ).xyz;
+        let moved = sway_offset(cell_m, quad.light);
+        out.world_position.x += moved.x;
+        out.world_position.z += moved.y;
+    }
     out.clip_position = position_world_to_clip(out.world_position.xyz);
     out.world_normal = mesh_functions::mesh_normal_local_to_world(
         quad.normal,

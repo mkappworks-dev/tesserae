@@ -185,6 +185,8 @@ pub struct Applied {
     pub map: Option<content::MapPolicy>,
     /// `None` holds the World at noon.
     pub sky: Option<SkyParams>,
+    /// The Game's Look over the neutral one; `None` declared none.
+    pub look: Option<tesserae_core::look::Look>,
     pub character: Option<crate::character::Character>,
     pub tools: Vec<ToolDef>,
     /// The Game's, with its omitted fields at the engine's defaults.
@@ -286,6 +288,7 @@ pub fn apply(
             (declaration.survival.is_some(), "survival"),
             (!declaration.cause_sounds.is_empty(), "cause-sounds"),
             (declaration.death_marker_kind.is_some(), "death-marker-kind"),
+            (declaration.look.is_some(), "look"),
         ] {
             if set {
                 return Err(ModError::NotAGame { id: id(), field });
@@ -442,6 +445,11 @@ pub fn apply(
         sky.validate()
             .map_err(|source| ModError::Sky { id: id(), source })?;
     }
+    let look = declaration.look.as_ref().map(crate::convert::look);
+    if let Some(look) = &look {
+        look.validate()
+            .map_err(|source| ModError::Look { id: id(), source })?;
+    }
     let ground = declaration.world.as_ref().and_then(|p| p.ground.clone());
     let lava = declaration.world.as_ref().and_then(|p| p.lava.clone());
     let cave_biomes = declaration
@@ -591,6 +599,7 @@ pub fn apply(
         movement,
         map,
         sky,
+        look,
         character,
         tools,
         survival,

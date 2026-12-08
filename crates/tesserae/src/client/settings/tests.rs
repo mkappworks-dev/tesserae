@@ -91,9 +91,11 @@ fn a_change_applies_at_once_and_survives_leaving_settings() {
         (Tab::Behavior, Operation::Repeat(true), |p| p.repeat_held),
         (Tab::Behavior, Operation::Ghost(true), |p| p.placement_ghost),
         (Tab::Display, Operation::Compass(true), |p| p.compass),
-        (Tab::Display, Operation::AmbientOcclusion(true), |p| {
-            p.ambient_occlusion
-        }),
+        (
+            Tab::Graphics,
+            Operation::Graphics(crate::client::graphics::GraphicsPreset::High),
+            |p| p.graphics.effects().light_shafts,
+        ),
         (Tab::Display, Operation::WaterRefraction(true), |p| {
             p.water_refraction
         }),
@@ -966,7 +968,7 @@ fn the_distance_sliders_move_only_under_custom_which_remembers_its_own() {
     app.insert_resource(far);
     activate_operation(
         &mut app,
-        Operation::Navigate(crate::client::menu_ui::Tab::Distance),
+        Operation::Navigate(crate::client::menu_ui::Tab::Graphics),
     );
     assert_eq!(distance_of(&app).preset, DistancePreset::Medium);
     move_slider(&mut app, Scalar::Detail(5), 11.0);
@@ -1087,7 +1089,7 @@ fn choosing_a_preset_changes_the_rings_the_server_streams() {
 
     activate_operation(
         &mut app,
-        Operation::Navigate(crate::client::menu_ui::Tab::Distance),
+        Operation::Navigate(crate::client::menu_ui::Tab::Graphics),
     );
     activate_operation(&mut app, Operation::Distance(DistancePreset::High));
     app.update();
@@ -1190,4 +1192,26 @@ fn the_audio_page_always_shows_every_sound_effect_slider_under_its_own_heading()
         .count();
     assert_eq!(details, 10, "no expand or collapse hides them");
     assert!(scalars.iter().any(|s| matches!(s, Scalar::InterfaceVolume)));
+}
+
+#[test]
+fn the_effect_toggles_change_only_under_custom_which_remembers_its_own() {
+    use crate::client::graphics::GraphicsPreset;
+    let mut app = app();
+    activate_operation(
+        &mut app,
+        Operation::Navigate(crate::client::menu_ui::Tab::Graphics),
+    );
+    let graphics = |app: &App| app.world().resource::<Preferences>().graphics;
+    activate_operation(&mut app, Operation::Bloom(false));
+    assert!(graphics(&app).effects().bloom, "locked under Medium");
+
+    activate_operation(&mut app, Operation::Graphics(GraphicsPreset::Custom));
+    activate_operation(&mut app, Operation::Bloom(false));
+    activate_operation(&mut app, Operation::LightShafts(true));
+    activate_operation(&mut app, Operation::Graphics(GraphicsPreset::Low));
+    assert!(!graphics(&app).effects().sway, "Low");
+    activate_operation(&mut app, Operation::Graphics(GraphicsPreset::Custom));
+    let mine = graphics(&app).effects();
+    assert!(!mine.bloom && mine.light_shafts, "Custom kept its toggles");
 }

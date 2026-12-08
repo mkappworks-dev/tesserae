@@ -11,6 +11,8 @@ struct Sky {
     toward_moon: vec4<f32>,
     moon_light: vec4<f32>,
     stars_from_world: mat4x4<f32>,
+    // Per channel, what makes a faint star added before the tonemapper show as one added after.
+    star_gain: vec4<f32>,
     stars: f32,
 }
 
@@ -208,7 +210,7 @@ fn fragment(in: SkyOutput) -> @location(0) vec4<f32> {
     if sky.stars > 0.004 {
         let among_stars = (sky.stars_from_world * vec4<f32>(direction, 0.0)).xyz;
         let washed = MOON_WASH * fullness * smoothstep(0.0, 0.3, sky.toward_moon.y);
-        colour += star_light(among_stars, pixel_rad, washed) * (sky.stars * up);
+        colour += star_light(among_stars, pixel_rad, washed) * sky.star_gain.rgb * (sky.stars * up);
     }
     if moonward > cos(MOON_RADIUS_RAD) - 1e-4 {
         let face = moon_face(behind_the_moon, direction, moonward);

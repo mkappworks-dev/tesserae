@@ -25,6 +25,7 @@ use std::f32::consts::TAU;
 use tesserae_core::sky::{MOON_PHASES, SkyState};
 
 use super::fog::FogSettings;
+use super::tonemap::Tonemapper;
 use crate::client::camera::MainCamera;
 use crate::client::sky::SkyNow;
 use crate::session::SessionApp;
@@ -46,20 +47,27 @@ pub struct SkyMaterial {
     /// Turns a view direction into the stars' own frame, which turns with the Time of day.
     #[uniform(0)]
     pub stars_from_world: Mat4,
+    /// Under HDR, [`Tonemapper::gain_over`] the zenith; 1 otherwise.
+    #[uniform(0)]
+    pub star_gain: Vec4,
     /// The Day curve's star brightness, 0 to 1.
     #[uniform(0)]
     pub stars: f32,
 }
 
 impl SkyMaterial {
-    /// `sky` is the air's sky colour, sRGB.
-    pub fn new(sky: [f32; 3], state: &SkyState) -> Self {
+    /// `sky` is the air's sky colour, sRGB. Under HDR its zenith and stars, which `sky.wesl`
+    /// composes in screen colour, are pre-compensated through the tonemapper.
+    pub fn new(sky: [f32; 3], state: &SkyState, tonemapper: Option<&Tonemapper>) -> Self {
+        let zenith = zenith(sky, tonemapper);
+        let star_gain = tonemapper.map_or([1.0; 3], |t| t.gain_over(zenith.truncate().to_array()));
         Self {
-            zenith: zenith(sky),
+            zenith,
             toward_sun: Vec3::from(state.toward_sun).extend(0.0),
             toward_moon: Vec3::from(state.toward_moon).extend(0.0),
             moon_light: moon_light(state).extend(0.0),
             stars_from_world: stars_from_world(state),
+            star_gain: Vec3::from(star_gain).extend(0.0),
             stars: state.stars,
         }
     }
@@ -161,6 +169,7 @@ fn build_assets(
         material: materials.add(SkyMaterial::new(
             FogSettings::default().sky,
             &SkyNow::default().0,
+            None,
         )),
     });
 }
@@ -186,9 +195,10 @@ fn spawn_under_camera(
     }
 }
 
-/// `sky` is sRGB, as the clear colour shows it.
-pub fn zenith(sky: [f32; 3]) -> Vec4 {
-    let [r, g, b] = sky;
+/// `sky` is sRGB, as the clear colour shows it; linear, and under HDR what the tonemapper shows as
+/// `sky`.
+pub fn zenith(sky: [f32; 3], tonemapper: Option<&Tonemapper>) -> Vec4 {
+    let [r, g, b] = super::tonemap::shown_as(tonemapper, sky);
     Color::srgb(r, g, b).to_linear().to_vec4()
 }
 
@@ -204,6 +214,7 @@ fn follow_air(
     clear: Res<ClearColor>,
     assets: Option<Res<SkyAssets>>,
     now: Option<Res<SkyNow>>,
+    tonemapper: Option<Res<Tonemapper>>,
     mut materials: ResMut<Assets<SkyMaterial>>,
     mut skies: Query<&mut Visibility, With<MeshMaterial3d<SkyMaterial>>>,
 ) {
@@ -219,7 +230,7 @@ fn follow_air(
         sky.set_if_neq(visibility);
     }
     let state = now.map_or_else(|| SkyNow::default().0, |now| now.0);
-    let want = SkyMaterial::new(settings.sky, &state);
+    let want = SkyMaterial::new(settings.sky, &state, tonemapper.as_deref());
     // Read first: `get_mut` alone re-uploads the uniform every frame.
     if materials.get(&assets.material) != Some(&want)
         && let Some(mut material) = materials.get_mut(&assets.material)
@@ -252,7 +263,7 @@ mod tests {
     #[test]
     fn the_zenith_is_the_sky_colour_as_the_clear_colour_showed_it() {
         let sky = [0.44, 0.6, 0.78];
-        let zenith = zenith(sky);
+        let zenith = zenith(sky, None);
         let back = Color::linear_rgb(zenith.x, zenith.y, zenith.z).to_srgba();
         for (got, want) in [back.red, back.green, back.blue].into_iter().zip(sky) {
             assert!((got - want).abs() < 1e-4, "{got} for {want}");
@@ -296,7 +307,7 @@ mod tests {
         let (sky, visibility, material) = the_sky(&mut app);
         assert_eq!(app.world().get::<ChildOf>(sky).unwrap().parent(), camera);
         assert_eq!(visibility, Visibility::Inherited);
-        assert_eq!(material.zenith, zenith(FogSettings::default().sky));
+        assert_eq!(material.zenith, zenith(FogSettings::default().sky, None));
         let want = Vec3::new(1.0, 2.2, 0.8).normalize();
         assert!(
             material.toward_sun.truncate().distance(want) < 1e-5,
@@ -430,7 +441,7 @@ mod tests {
         let material = the_sky(&mut app).2;
         assert_eq!(
             material,
-            SkyMaterial::new(FogSettings::default().sky, &midnight)
+            SkyMaterial::new(FogSettings::default().sky, &midnight, None)
         );
         assert_eq!(
             material.toward_moon.truncate(),
@@ -450,7 +461,7 @@ mod tests {
         app.world_mut().resource_mut::<FogSettings>().sky = dry;
         app.update();
         let (_, visibility, material) = the_sky(&mut app);
-        assert_eq!(material.zenith, zenith(dry));
+        assert_eq!(material.zenith, zenith(dry, None));
         assert_eq!(visibility, Visibility::Inherited);
 
         app.insert_resource(ClearColor(Color::srgb(1.0, 0.0, 1.0)));

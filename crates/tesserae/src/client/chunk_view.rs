@@ -333,40 +333,83 @@ type ViewSettings<'w> = (
 );
 
 /// Keeps what water reflects in step with the sky's zenith, where its Flow fades with the reach,
-/// and the Wind its waves run along. Only the blended layer draws water.
+/// the Wind its waves run along, and how the fog closes in on the reach, which every layer draws.
 fn follow_view(
     (settings, streaming, world): ViewSettings,
     (terrain, wind): (Res<TerrainMaterial>, Res<CurrentWind>),
+    submersion: Option<Res<super::underwater::Submersion>>,
+    tonemapper: Option<Res<crate::render::tonemap::Tonemapper>>,
+    sway: SwaySettings,
     mut materials: ResMut<Assets<ChunkMaterial>>,
 ) {
     let (Some(settings), Some(streaming)) = (settings, streaming) else {
         return;
     };
-    let zenith = crate::render::sky::zenith(settings.sky);
+    let zenith = crate::render::sky::zenith(settings.sky, tonemapper.as_deref());
     let [from, to] = FLOW_FADE.map(|share| share * streaming.view_distance_m);
     let voxel_m = world.map_or(1.0, |w| w.voxel_size);
     let flow_fade_m = Vec4::new(from, to, voxel_m, 0.0);
     let wind = wind.0.map_or(Vec4::ZERO, |w| {
         Vec4::new(w.toward[0], w.toward[1], w.strength, 0.0)
     });
-    let Some(now) = materials.get(&terrain.blended) else {
-        return;
+    let reach_m = crate::render::fog::reach_m(streaming.view_distance_m, streaming.lod_distance_m);
+    // A fluid's fog is sized to the fluid's range, not the reach, and keeps its own curve.
+    let power = if submersion.is_some_and(|s| s.under()) {
+        2.0
+    } else {
+        settings.power
     };
-    let view = &now.extension.water_view;
-    if (view.zenith - zenith).abs().max_element() <= ZENITH_STEP
-        && view.flow_fade_m == flow_fade_m
-        && view.wind == wind
-    {
-        return;
-    }
-    if let Some(mut material) = materials.get_mut(&terrain.blended) {
-        material.extension.water_view = WaterView {
-            zenith,
-            flow_fade_m,
-            wind,
+    let fog = Vec4::new(reach_m, power, 0.0, 0.0);
+    let (preferences, switch, look) = sway;
+    let fallback;
+    let preferences = match preferences.as_deref() {
+        Some(preferences) => preferences,
+        None => {
+            fallback = Preferences::default();
+            &fallback
+        }
+    };
+    let drawn = super::graphics::drawn(
+        preferences,
+        switch.as_deref(),
+        super::anti_alias::chosen(preferences),
+    );
+    let look = look.map_or(tesserae_core::look::Look::NEUTRAL, |l| l.0);
+    let lean_m = crate::render::sway::lean_m(look.sway, drawn.sway, preferences.reduced_motion);
+    let sway_view = crate::render::sway::SwayView {
+        wind: wind.with_w(lean_m),
+    };
+    for handle in terrain.all() {
+        let Some(now) = materials.get(handle) else {
+            continue;
         };
+        let view = &now.extension.water_view;
+        if (view.zenith - zenith).abs().max_element() <= ZENITH_STEP
+            && view.flow_fade_m == flow_fade_m
+            && view.wind == wind
+            && view.fog == fog
+            && now.extension.sway_view == sway_view
+        {
+            continue;
+        }
+        if let Some(mut material) = materials.get_mut(handle) {
+            material.extension.water_view = WaterView {
+                zenith,
+                flow_fade_m,
+                wind,
+                fog,
+            };
+            material.extension.sway_view = sway_view;
+        }
     }
 }
+
+/// What [`follow_view`] reads to set how far plants lean.
+type SwaySettings<'w> = (
+    Option<Res<'w, super::profile::Preferences>>,
+    Option<Res<'w, super::graphics::Switch>>,
+    Option<Res<'w, super::look::CurrentLook>>,
+);
 
 /// `TESSERAE_BLEND_SORT=0` under `dev` draws blended quads in the mesher's
 /// order, so a capture can show what the sort fixes.
@@ -387,8 +430,12 @@ fn add_material(
     images: Option<ResMut<Assets<Image>>>,
     mut palette: MessageReader<crate::content::MaterialPalette>,
     mut water_looks: MessageReader<crate::content::MaterialWaterLooks>,
+    mut sway: MessageReader<crate::content::MaterialSway>,
 ) {
     let mut extension = ChunkMaterialExtension::default();
+    for message in sway.read() {
+        extension.sway = crate::render::sway::table(&message.0);
+    }
     for message in palette.read() {
         extension.apply_palette(message);
     }
@@ -1056,6 +1103,9 @@ fn spawn_camera(
     ) {
         commands.entity(camera).insert(fog);
     }
+    if crate::render::tonemap::hdr() {
+        commands.entity(camera).insert(bevy::camera::Hdr);
+    }
 }
 
 #[cfg(test)]
@@ -1342,6 +1392,7 @@ mod tests {
             .add_message::<LodUnloaded>()
             .add_message::<crate::content::MaterialPalette>()
             .add_message::<crate::content::MaterialWaterLooks>()
+            .add_message::<crate::content::MaterialSway>()
             .add_message::<crate::content::WorldWind>()
             .add_systems(Startup, add_material);
         add_view_systems(&mut app);
@@ -1440,6 +1491,7 @@ mod tests {
             .init_asset::<Image>()
             .add_message::<crate::content::MaterialPalette>()
             .add_message::<MaterialWaterLooks>()
+            .add_message::<crate::content::MaterialSway>()
             .add_systems(Startup, add_material);
         app.world_mut()
             .write_message(MaterialWaterLooks(vec![(5, WaterLook::PURE)]));
