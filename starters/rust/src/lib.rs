@@ -5,8 +5,8 @@ use exports::tesserae::mods::guest::{
 };
 use tesserae::mods::content::{
     Appearance, DoorDef, GroundParams, MaterialDef, MovementPolicy, Occlusion, RecipeDef,
-    RecipeStack, RenderClass, TemplateCell, TemplateDef, TemplatePaletteEntry, TemplateVoxel,
-    Sway, TileVariation, VoxelUse, VoxelUseKind,
+    RecipeStack, RenderClass, Sway, TemplateCell, TemplateDef, TemplatePaletteEntry, TemplateVoxel,
+    TileVariation, VoxelUse, VoxelUseKind,
 };
 use tesserae::mods::types::Srgba;
 
