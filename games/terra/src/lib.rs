@@ -816,8 +816,8 @@ fn bedding(biome: &str) -> Option<Vec<BiomeStratum>> {
     })
 }
 
-/// Vivid greens that stay natural and a little cool, with more midtone contrast and deeper
-/// shadows that keep their detail.
+/// A touch brighter, with a little more colour and midtone contrast. Kept light because the grade
+/// works at every hour: more contrast crushes the night and dawn ground toward black.
 fn look() -> LookDef {
     let section = |saturation, contrast| GradeSection {
         saturation,
@@ -831,9 +831,9 @@ fn look() -> LookDef {
         temperature: None,
         tint: None,
         hue_deg: None,
-        post_saturation: Some(1.10),
-        shadows: Some(section(None, Some(1.06))),
-        midtones: Some(section(Some(1.12), Some(1.16))),
+        post_saturation: None,
+        shadows: None,
+        midtones: Some(section(Some(1.05), Some(1.06))),
         highlights: None,
         bloom: None,
         sway: None,

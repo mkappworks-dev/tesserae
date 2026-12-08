@@ -67,6 +67,14 @@ A Game declares its Look as data; the Client grades the picture by it.
   +0.1, post-saturation 1.10, shadow contrast 1.06, midtone saturation 1.12 and
   contrast 1.16. Approved on captures; then compared live in the game with the
   Look file.
+- Played in the demo, E was too dark at night and dawn and too vivid by day:
+  the noon captures it was chosen on did not show it. Against main, the ground
+  at night was 7 against 38 mean luma, and dawn saturation 0.90 against 0.32.
+  A shadow lift brightened the night but greyed it (saturation 0.18). The user
+  picked **F**: exposure +0.1, midtone saturation 1.05 and contrast 1.06,
+  nothing else; night 36 luma, dawn saturation 0.46. The neutral Look is itself
+  a little darker and more saturated than main, likely from ticket 02's lighter
+  near haze.
 - Held block: sand at noon, held beside the same sand in the World. The hand
   camera is ungraded, so under E the World's sand turns warmer and more
   saturated (189,175,145 to 198,179,136) while the held block stays
