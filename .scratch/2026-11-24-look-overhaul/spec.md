@@ -1,6 +1,6 @@
 # Look overhaul
 
-Status: ready-for-agent
+Status: done (2026-12-08): every ticket is done (9). Terra's Look was changed from E to F after play; see ticket 05.
 
 Source: branch `feat/look-overhaul`, on `main` at `bce1c88a`, after the colour
 (#75), day and night (#77) and water (#78) work merged. Decisions settled in
